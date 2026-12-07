@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="bgGrad" x1="16" y1="10" x2="112" y2="118" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1f293d" />
+      <stop offset="100%" stop-color="#111622" />
+    </linearGradient>
+    <linearGradient id="noteGrad" x1="28" y1="24" x2="100" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fcd34d" />
+      <stop offset="100%" stop-color="#f59e0b" />
+    </linearGradient>
+  </defs>
+
+  <!-- 둥근 사각형 배지 배경 -->
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#bgGrad)" stroke="#33415c" stroke-width="3" />
+
+  <!-- 오선지 (5개 수평선) -->
+  <g stroke="#cbd5e1" stroke-opacity="0.42" stroke-width="2.6" stroke-linecap="round">
+    <line x1="18" y1="40" x2="110" y2="40" />
+    <line x1="18" y1="53" x2="110" y2="53" />
+    <line x1="18" y1="66" x2="110" y2="66" />
+    <line x1="18" y1="79" x2="110" y2="79" />
+    <line x1="18" y1="92" x2="110" y2="92" />
+  </g>
+
+  <!-- 상승하는 음표 3개 (줄기 + 꼬리빔 + 기울어진 음표 머리) -->
+  <g fill="url(#noteGrad)">
+    <!-- 상단 연결 빔 -->
+    <polygon points="41.5,39 98.5,22 98.5,29.5 41.5,46.5" />
+
+    <!-- 음표 1 (낮은 음 - 5번째 줄 위) -->
+    <rect x="41.5" y="40" width="4.4" height="51" rx="2.2" />
+    <ellipse cx="36" cy="92" rx="10" ry="7.4" transform="rotate(-18 36 92)" />
+
+    <!-- 음표 2 (가운데 음 - 4번째 줄 위) -->
+    <rect x="68" y="32" width="4.4" height="46" rx="2.2" />
+    <ellipse cx="62.5" cy="79" rx="10" ry="7.4" transform="rotate(-18 62.5 79)" />
+
+    <!-- 음표 3 (높은 음 - 3번째 줄 위) -->
+    <rect x="94.1" y="24" width="4.4" height="41" rx="2.2" />
+    <ellipse cx="88.6" cy="66" rx="10" ry="7.4" transform="rotate(-18 88.6 66)" />
+  </g>
+</svg>

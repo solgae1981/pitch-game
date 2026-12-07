@@ -1,0 +1,734 @@
+/*
+ * 뭔데음감 출제 풀 및 퀴즈 세션 엔진 (quiz_engine.js)
+ * - 음역 구간(MIDI 인덱스 기반 경계 처리), 흰·검은 건반 필터링, 단음·화음·혼합 20문항 생성
+ * - 화음 4지선다 중복 방지 보기 생성, 답안 채점 및 문항별 기록(questionHistory) 관리
+ * - 브라우저 전역(window.QuizEngine) 및 Node.js(module.exports) 겸용
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory();
+  } else {
+    root.QuizEngine = factory();
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  const MIN_SUPPORTED_MIDI = 21;  // A0
+  const MAX_SUPPORTED_MIDI = 108; // C8
+  const SELECTABLE_MIN_MIDI = 36; // C2
+  const SELECTABLE_MAX_MIDI = 84; // C6
+
+  const DEFAULT_SETTINGS = Object.freeze({
+    minNote: 'C3',
+    maxNote: 'C5',
+    includeAccidentals: false,
+    mode: 'single', // 'single' | 'chord' | 'mixed'
+    totalQuestions: 20,
+  });
+
+  const VALID_MODES = ['single', 'chord', 'mixed'];
+
+  // 12반음 메타데이터 (화면 표기 + 보이스오버 낭독용 텍스트 분리)
+  const PITCH_CLASSES = [
+    { pc: 0, id: 'C', alpha: 'C', alphaSpoken: 'C', solfege: '도', solfegeSpoken: '도', display: '도 (C)', spoken: '도, C', isAccidental: false },
+    { pc: 1, id: 'C#', alpha: 'C#', alphaSpoken: 'C 샵', solfege: '도#', solfegeSpoken: '도 샵', display: '도# (C#)', spoken: '도 샵, C 샵', isAccidental: true },
+    { pc: 2, id: 'D', alpha: 'D', alphaSpoken: 'D', solfege: '레', solfegeSpoken: '레', display: '레 (D)', spoken: '레, D', isAccidental: false },
+    { pc: 3, id: 'D#', alpha: 'D#', alphaSpoken: 'D 샵', solfege: '레#', solfegeSpoken: '레 샵', display: '레# (D#)', spoken: '레 샵, D 샵', isAccidental: true },
+    { pc: 4, id: 'E', alpha: 'E', alphaSpoken: 'E', solfege: '미', solfegeSpoken: '미', display: '미 (E)', spoken: '미, E', isAccidental: false },
+    { pc: 5, id: 'F', alpha: 'F', alphaSpoken: 'F', solfege: '파', solfegeSpoken: '파', display: '파 (F)', spoken: '파, F', isAccidental: false },
+    { pc: 6, id: 'F#', alpha: 'F#', alphaSpoken: 'F 샵', solfege: '파#', solfegeSpoken: '파 샵', display: '파# (F#)', spoken: '파 샵, F 샵', isAccidental: true },
+    { pc: 7, id: 'G', alpha: 'G', alphaSpoken: 'G', solfege: '솔', solfegeSpoken: '솔', display: '솔 (G)', spoken: '솔, G', isAccidental: false },
+    { pc: 8, id: 'G#', alpha: 'G#', alphaSpoken: 'G 샵', solfege: '솔#', solfegeSpoken: '솔 샵', display: '솔# (G#)', spoken: '솔 샵, G 샵', isAccidental: true },
+    { pc: 9, id: 'A', alpha: 'A', alphaSpoken: 'A', solfege: '라', solfegeSpoken: '라', display: '라 (A)', spoken: '라, A', isAccidental: false },
+    { pc: 10, id: 'A#', alpha: 'A#', alphaSpoken: 'A 샵', solfege: '라#', solfegeSpoken: '라 샵', display: '라# (A#)', spoken: '라 샵, A 샵', isAccidental: true },
+    { pc: 11, id: 'B', alpha: 'B', alphaSpoken: 'B', solfege: '시', solfegeSpoken: '시', display: '시 (B)', spoken: '시, B', isAccidental: false },
+  ];
+
+  const NOTE_SEMITONE_MAP = {
+    C: 0,
+    'C#': 1,
+    DB: 1,
+    D: 2,
+    'D#': 3,
+    EB: 3,
+    E: 4,
+    F: 5,
+    'F#': 6,
+    GB: 6,
+    G: 7,
+    'G#': 8,
+    AB: 8,
+    A: 9,
+    'A#': 10,
+    BB: 10,
+    B: 11,
+  };
+
+  // 기본 화음 정의 (장3화음, 단3화음 — 추후 7화음·자리바꿈 등으로 확장 가능한 구조)
+  const CHORD_QUALITIES = [
+    {
+      key: 'major',
+      suffix: '',
+      nameKo: '장3화음',
+      intervals: [0, 4, 7],
+    },
+    {
+      key: 'minor',
+      suffix: 'm',
+      nameKo: '단3화음',
+      intervals: [0, 3, 7],
+    },
+  ];
+
+  function noteNameToMidi(input) {
+    if (typeof input === 'number' && Number.isFinite(input)) {
+      const rounded = Math.round(input);
+      return rounded >= MIN_SUPPORTED_MIDI && rounded <= MAX_SUPPORTED_MIDI ? rounded : null;
+    }
+    if (typeof input !== 'string') {
+      return null;
+    }
+    const normalized = input.trim().replace(/♯/g, '#').replace(/♭/g, 'b');
+    const match = /^([A-Ga-g])([#b]?)(-?\d)$/.exec(normalized);
+    if (!match) {
+      return null;
+    }
+    const key = (match[1] + match[2]).toUpperCase();
+    const semitone = NOTE_SEMITONE_MAP[key];
+    if (typeof semitone !== 'number') {
+      return null;
+    }
+    const octave = parseInt(match[3], 10);
+    const midi = (octave + 1) * 12 + semitone;
+    return midi >= MIN_SUPPORTED_MIDI && midi <= MAX_SUPPORTED_MIDI ? midi : null;
+  }
+
+  function midiToPitchClass(midi) {
+    const rounded = Math.round(midi);
+    const pc = ((rounded % 12) + 12) % 12;
+    return PITCH_CLASSES[pc];
+  }
+
+  function midiToNoteName(midi) {
+    if (typeof midi !== 'number' || !Number.isFinite(midi)) {
+      return null;
+    }
+    const rounded = Math.round(midi);
+    if (rounded < MIN_SUPPORTED_MIDI || rounded > MAX_SUPPORTED_MIDI) {
+      return null;
+    }
+    const info = midiToPitchClass(rounded);
+    const octave = Math.floor(rounded / 12) - 1;
+    return info.alpha + octave;
+  }
+
+  function midiToDisplayLabel(midi) {
+    const rounded = Math.round(midi);
+    const info = midiToPitchClass(rounded);
+    const octave = Math.floor(rounded / 12) - 1;
+    if (rounded === 60) {
+      return 'C4 (4옥타브 도, 가운데 도)';
+    }
+    return info.alpha + octave + ' (' + info.solfege + octave + ')';
+  }
+
+  function midiToSpokenLabel(midi) {
+    const rounded = Math.round(midi);
+    const info = midiToPitchClass(rounded);
+    const octave = Math.floor(rounded / 12) - 1;
+    if (rounded === 60) {
+      return 'C4, 4옥타브의 도, 가운데 도';
+    }
+    return info.alphaSpoken + ' ' + octave + '옥타브, ' + info.solfegeSpoken;
+  }
+
+  function isAccidentalMidi(midi) {
+    return midiToPitchClass(midi).isAccidental;
+  }
+
+  function getPitchClassById(id) {
+    if (typeof id !== 'string') {
+      return null;
+    }
+    const normalized = id.trim().toUpperCase().replace(/♯/g, '#');
+    for (let i = 0; i < PITCH_CLASSES.length; i += 1) {
+      if (PITCH_CLASSES[i].id === normalized) {
+        return PITCH_CLASSES[i];
+      }
+    }
+    return null;
+  }
+
+  function getSingleNoteChoices(includeAccidentals) {
+    return PITCH_CLASSES.filter(function (item) {
+      return includeAccidentals || !item.isAccidental;
+    }).map(function (item) {
+      return {
+        id: item.id,
+        alpha: item.alpha,
+        solfege: item.solfege,
+        display: item.display,
+        spoken: item.spoken,
+        isAccidental: item.isAccidental,
+      };
+    });
+  }
+
+  function getSelectableBoundaryNotes(includeAccidentals) {
+    const result = [];
+    for (let midi = SELECTABLE_MIN_MIDI; midi <= SELECTABLE_MAX_MIDI; midi += 1) {
+      if (!includeAccidentals && isAccidentalMidi(midi)) {
+        continue;
+      }
+      result.push({
+        midi: midi,
+        note: midiToNoteName(midi),
+        display: midiToDisplayLabel(midi),
+        spoken: midiToSpokenLabel(midi),
+        isAccidental: isAccidentalMidi(midi),
+      });
+    }
+    return result;
+  }
+
+  function formatChordDescriptor(rootPcInfo, quality) {
+    const chordId = rootPcInfo.alpha + quality.suffix;
+    const label = chordId + ' (' + quality.nameKo + ')';
+    const spoken = rootPcInfo.alphaSpoken + ' ' + quality.nameKo;
+    return {
+      id: chordId,
+      rootId: rootPcInfo.id,
+      qualityKey: quality.key,
+      label: label,
+      spoken: spoken,
+    };
+  }
+
+  function normalizeSettings(rawSettings) {
+    const src = rawSettings || {};
+    const minNote = typeof src.minNote === 'string' ? src.minNote.trim() : DEFAULT_SETTINGS.minNote;
+    const maxNote = typeof src.maxNote === 'string' ? src.maxNote.trim() : DEFAULT_SETTINGS.maxNote;
+    const includeAccidentals = Boolean(src.includeAccidentals);
+    const mode = VALID_MODES.indexOf(src.mode) >= 0 ? src.mode : DEFAULT_SETTINGS.mode;
+    const totalQuestions =
+      typeof src.totalQuestions === 'number' && Number.isFinite(src.totalQuestions) && src.totalQuestions >= 1
+        ? Math.min(100, Math.round(src.totalQuestions))
+        : DEFAULT_SETTINGS.totalQuestions;
+
+    return {
+      minNote: minNote,
+      maxNote: maxNote,
+      includeAccidentals: includeAccidentals,
+      mode: mode,
+      totalQuestions: totalQuestions,
+    };
+  }
+
+  // 음역 [minMidi, maxMidi] 및 흰·검은 건반 조건에 맞는 단음 후보 목록 생성
+  function buildSingleNotePool(rawSettings) {
+    const settings = normalizeSettings(rawSettings);
+    const minMidi = noteNameToMidi(settings.minNote);
+    const maxMidi = noteNameToMidi(settings.maxNote);
+    if (minMidi === null || maxMidi === null || minMidi >= maxMidi) {
+      return [];
+    }
+
+    const pool = [];
+    for (let midi = minMidi; midi <= maxMidi; midi += 1) {
+      const info = midiToPitchClass(midi);
+      if (!settings.includeAccidentals && info.isAccidental) {
+        continue;
+      }
+      pool.push({
+        midi: midi,
+        noteName: midiToNoteName(midi),
+        answerId: info.id,
+        label: info.display,
+        spoken: info.spoken,
+        isAccidental: info.isAccidental,
+      });
+    }
+    return pool;
+  }
+
+  // 조건(흰 건반만 / 검은 건반 포함)에서 논리적으로 허용되는 전체 화음 사전 (오답 보기 후보 풀)
+  function buildChordCatalog(includeAccidentals) {
+    const catalog = [];
+    for (let pc = 0; pc < 12; pc += 1) {
+      const rootInfo = PITCH_CLASSES[pc];
+      for (let q = 0; q < CHORD_QUALITIES.length; q += 1) {
+        const quality = CHORD_QUALITIES[q];
+        const allAllowed = quality.intervals.every(function (iv) {
+          const notePc = (pc + iv) % 12;
+          return includeAccidentals || !PITCH_CLASSES[notePc].isAccidental;
+        });
+        if (!allAllowed) {
+          continue;
+        }
+        catalog.push(formatChordDescriptor(rootInfo, quality));
+      }
+    }
+    return catalog;
+  }
+
+  // 음역 [minMidi, maxMidi] 안에 구성음 전체가 들어가고 건반 조건을 만족하는 화음 후보 목록 생성
+  function buildChordPool(rawSettings) {
+    const settings = normalizeSettings(rawSettings);
+    const minMidi = noteNameToMidi(settings.minNote);
+    const maxMidi = noteNameToMidi(settings.maxNote);
+    if (minMidi === null || maxMidi === null || minMidi >= maxMidi) {
+      return [];
+    }
+
+    const pool = [];
+    for (let rootMidi = minMidi; rootMidi <= maxMidi; rootMidi += 1) {
+      const rootInfo = midiToPitchClass(rootMidi);
+      for (let q = 0; q < CHORD_QUALITIES.length; q += 1) {
+        const quality = CHORD_QUALITIES[q];
+        const targetNotes = quality.intervals.map(function (iv) {
+          return rootMidi + iv;
+        });
+
+        // 경계값 검사: 모든 구성음이 [minMidi, maxMidi] 안이고 건반 필터를 통과해야 함
+        const inBoundsAndValid = targetNotes.every(function (m) {
+          if (m < minMidi || m > maxMidi) {
+            return false;
+          }
+          if (!settings.includeAccidentals && isAccidentalMidi(m)) {
+            return false;
+          }
+          return true;
+        });
+
+        if (!inBoundsAndValid) {
+          continue;
+        }
+
+        const desc = formatChordDescriptor(rootInfo, quality);
+        pool.push({
+          rootMidi: rootMidi,
+          targetNotes: targetNotes,
+          targetNoteNames: targetNotes.map(midiToNoteName),
+          answerId: desc.id,
+          rootId: desc.rootId,
+          qualityKey: desc.qualityKey,
+          label: desc.label,
+          spoken: desc.spoken,
+        });
+      }
+    }
+    return pool;
+  }
+
+  function suggestValidRange(minMidi, maxMidi, minSpanSemitones) {
+    const span = Math.max(2, minSpanSemitones || 12);
+    let nextMin = minMidi;
+    let nextMax = maxMidi;
+    if (nextMin >= nextMax || nextMax - nextMin < span) {
+      if (nextMin + span <= SELECTABLE_MAX_MIDI) {
+        nextMax = nextMin + span;
+      } else {
+        nextMax = Math.min(SELECTABLE_MAX_MIDI, Math.max(nextMax, SELECTABLE_MIN_MIDI + span));
+        nextMin = Math.max(SELECTABLE_MIN_MIDI, nextMax - span);
+      }
+    }
+    return {
+      minNote: midiToNoteName(nextMin),
+      maxNote: midiToNoteName(nextMax),
+    };
+  }
+
+  function validateSettings(rawSettings) {
+    const settings = normalizeSettings(rawSettings);
+    const minMidi = noteNameToMidi(settings.minNote);
+    const maxMidi = noteNameToMidi(settings.maxNote);
+
+    if (minMidi === null || maxMidi === null) {
+      return {
+        valid: false,
+        reason: 'invalid_note',
+        message: '시작 음과 끝 음을 올바르게 선택해 주세요.',
+        settings: settings,
+        suggestedSettings: Object.assign({}, settings, {
+          minNote: DEFAULT_SETTINGS.minNote,
+          maxNote: DEFAULT_SETTINGS.maxNote,
+        }),
+      };
+    }
+
+    if (minMidi >= maxMidi) {
+      const suggested = suggestValidRange(minMidi, maxMidi, 12);
+      return {
+        valid: false,
+        reason: 'invalid_range',
+        message:
+          '시작 음(' +
+          settings.minNote +
+          ')은 끝 음(' +
+          settings.maxNote +
+          ')보다 낮아야 합니다. 끝 음을 높이거나 시작 음을 낮춰 주세요.',
+        settings: settings,
+        suggestedSettings: Object.assign({}, settings, suggested),
+      };
+    }
+
+    const singlePool = buildSingleNotePool(settings);
+    const chordPool = buildChordPool(settings);
+
+    if ((settings.mode === 'single' || settings.mode === 'mixed') && singlePool.length < 2) {
+      const suggested = suggestValidRange(minMidi, maxMidi, 12);
+      return {
+        valid: false,
+        reason: 'insufficient_notes',
+        message: '선택한 음역 구간에 출제할 수 있는 음이 너무 적습니다. 음역을 조금 더 넓혀 주세요.',
+        settings: settings,
+        suggestedSettings: Object.assign({}, settings, suggested),
+      };
+    }
+
+    if ((settings.mode === 'chord' || settings.mode === 'mixed') && chordPool.length < 1) {
+      const suggested = suggestValidRange(minMidi, maxMidi, 12);
+      return {
+        valid: false,
+        reason: 'insufficient_chords',
+        message:
+          '선택한 음역 구간에는 기본 3화음을 구성할 수 없습니다. 음역을 한 옥타브(예: ' +
+          suggested.minNote +
+          ' ~ ' +
+          suggested.maxNote +
+          ') 이상으로 넓혀 주세요.',
+        settings: settings,
+        suggestedSettings: Object.assign({}, settings, suggested),
+      };
+    }
+
+    return {
+      valid: true,
+      reason: null,
+      message: '',
+      settings: settings,
+      stats: {
+        minMidi: minMidi,
+        maxMidi: maxMidi,
+        singlePoolCount: singlePool.length,
+        chordPoolCount: chordPool.length,
+      },
+    };
+  }
+
+  function shuffleArray(list, rng) {
+    const random = typeof rng === 'function' ? rng : Math.random;
+    const arr = list.slice();
+    for (let i = arr.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(random() * (i + 1));
+      const tmp = arr[i];
+      arr[i] = arr[j];
+      arr[j] = tmp;
+    }
+    return arr;
+  }
+
+  function pickRandomItem(pool, prevAnswerId, rng) {
+    const random = typeof rng === 'function' ? rng : Math.random;
+    if (pool.length === 0) {
+      return null;
+    }
+    if (pool.length === 1 || !prevAnswerId) {
+      return pool[Math.floor(random() * pool.length)];
+    }
+
+    // 직전 문항과 같은 정답이 연속 출제되지 않도록 가급적 필터링
+    const filtered = pool.filter(function (item) {
+      return item.answerId !== prevAnswerId;
+    });
+    const source = filtered.length > 0 ? filtered : pool;
+    return source[Math.floor(random() * source.length)];
+  }
+
+  // 화음 객관식 보기 구성: 정답 필수 포함 + 중복 제거 + 무작위 섞기
+  function buildChordOptions(correctChord, catalog, optionCount, rng) {
+    const count = Math.max(2, Math.min(optionCount || 4, catalog.length));
+    const chosenMap = Object.create(null);
+    const chosen = [];
+
+    const correctOption = {
+      id: correctChord.answerId,
+      label: correctChord.label,
+      spoken: correctChord.spoken,
+    };
+    chosenMap[correctOption.id] = true;
+    chosen.push(correctOption);
+
+    const distractors = catalog.filter(function (item) {
+      return !chosenMap[item.id];
+    });
+    const shuffledDistractors = shuffleArray(distractors, rng);
+
+    for (let i = 0; i < shuffledDistractors.length && chosen.length < count; i += 1) {
+      const item = shuffledDistractors[i];
+      if (!chosenMap[item.id]) {
+        chosenMap[item.id] = true;
+        chosen.push({
+          id: item.id,
+          label: item.label,
+          spoken: item.spoken,
+        });
+      }
+    }
+
+    return shuffleArray(chosen, rng);
+  }
+
+  function buildQuestionTypePlan(mode, totalQuestions, rng) {
+    const plan = [];
+    if (mode === 'single') {
+      for (let i = 0; i < totalQuestions; i += 1) {
+        plan.push('single');
+      }
+      return plan;
+    }
+    if (mode === 'chord') {
+      for (let i = 0; i < totalQuestions; i += 1) {
+        plan.push('chord');
+      }
+      return plan;
+    }
+    // mixed: 단음과 화음을 균형 있게 절반씩 섞어 출제
+    const chordCount = Math.floor(totalQuestions / 2);
+    const singleCount = totalQuestions - chordCount;
+    for (let i = 0; i < singleCount; i += 1) {
+      plan.push('single');
+    }
+    for (let i = 0; i < chordCount; i += 1) {
+      plan.push('chord');
+    }
+    return shuffleArray(plan, rng);
+  }
+
+  function generateQuestions(rawSettings, rng) {
+    const check = validateSettings(rawSettings);
+    if (!check.valid) {
+      throw new Error(check.message);
+    }
+
+    const settings = check.settings;
+    const singlePool = buildSingleNotePool(settings);
+    const chordPool = buildChordPool(settings);
+    const chordCatalog = buildChordCatalog(settings.includeAccidentals);
+    const typePlan = buildQuestionTypePlan(settings.mode, settings.totalQuestions, rng);
+
+    const questions = [];
+    let prevSingleAnswerId = null;
+    let prevChordAnswerId = null;
+
+    for (let i = 0; i < typePlan.length; i += 1) {
+      const qType = typePlan[i];
+      if (qType === 'single') {
+        const picked = pickRandomItem(singlePool, prevSingleAnswerId, rng);
+        prevSingleAnswerId = picked.answerId;
+        questions.push({
+          index: i + 1,
+          type: 'single',
+          targetNotes: [picked.midi],
+          targetNoteNames: [picked.noteName],
+          correctAnswerId: picked.answerId,
+          correctAnswer: picked.label,
+          correctAnswerSpoken: picked.spoken,
+          options: null,
+          userAnswerId: null,
+          userAnswer: null,
+          isCorrect: null,
+          scoreEarned: 0,
+        });
+      } else {
+        const picked = pickRandomItem(chordPool, prevChordAnswerId, rng);
+        prevChordAnswerId = picked.answerId;
+        const options = buildChordOptions(picked, chordCatalog, 4, rng);
+        questions.push({
+          index: i + 1,
+          type: 'chord',
+          targetNotes: picked.targetNotes.slice(),
+          targetNoteNames: picked.targetNoteNames.slice(),
+          correctAnswerId: picked.answerId,
+          correctAnswer: picked.label,
+          correctAnswerSpoken: picked.spoken,
+          options: options,
+          userAnswerId: null,
+          userAnswer: null,
+          isCorrect: null,
+          scoreEarned: 0,
+        });
+      }
+    }
+
+    return questions;
+  }
+
+  function createQuizSession(rawSettings, rng) {
+    const check = validateSettings(rawSettings);
+    if (!check.valid) {
+      throw new Error(check.message);
+    }
+    const settings = check.settings;
+    const questionHistory = generateQuestions(settings, rng);
+    const pointsPerQuestion = settings.totalQuestions > 0 ? Math.round(100 / settings.totalQuestions) : 5;
+
+    return {
+      settings: settings,
+      pointsPerQuestion: pointsPerQuestion,
+      maxScore: pointsPerQuestion * settings.totalQuestions,
+      currentIndex: 0,
+      isFinished: false,
+      questionHistory: questionHistory,
+    };
+  }
+
+  function getCurrentQuestion(session) {
+    if (!session || session.isFinished) {
+      return null;
+    }
+    return session.questionHistory[session.currentIndex] || null;
+  }
+
+  function resolveAnswerDisplay(question, answerId) {
+    if (question.type === 'chord' && Array.isArray(question.options)) {
+      for (let i = 0; i < question.options.length; i += 1) {
+        if (question.options[i].id === answerId) {
+          return {
+            label: question.options[i].label,
+            spoken: question.options[i].spoken,
+          };
+        }
+      }
+    }
+    const pcInfo = getPitchClassById(answerId);
+    if (pcInfo) {
+      return {
+        label: pcInfo.display,
+        spoken: pcInfo.spoken,
+      };
+    }
+    return {
+      label: String(answerId),
+      spoken: String(answerId),
+    };
+  }
+
+  function getSessionSummary(session) {
+    let answeredCount = 0;
+    let correctCount = 0;
+    let totalScore = 0;
+
+    for (let i = 0; i < session.questionHistory.length; i += 1) {
+      const q = session.questionHistory[i];
+      if (q.userAnswerId !== null) {
+        answeredCount += 1;
+      }
+      if (q.isCorrect === true) {
+        correctCount += 1;
+      }
+      totalScore += q.scoreEarned || 0;
+    }
+
+    return {
+      totalQuestions: session.questionHistory.length,
+      answeredCount: answeredCount,
+      correctCount: correctCount,
+      wrongCount: answeredCount - correctCount,
+      totalScore: totalScore,
+      maxScore: session.maxScore,
+      isFinished: session.isFinished,
+    };
+  }
+
+  function submitAnswer(session, answerId) {
+    const question = getCurrentQuestion(session);
+    if (!question) {
+      return null;
+    }
+    if (question.userAnswerId !== null) {
+      return {
+        question: question,
+        isCorrect: question.isCorrect,
+        alreadyAnswered: true,
+        summary: getSessionSummary(session),
+      };
+    }
+
+    const resolved = resolveAnswerDisplay(question, answerId);
+    const isCorrect = answerId === question.correctAnswerId;
+
+    question.userAnswerId = answerId;
+    question.userAnswer = resolved.label;
+    question.userAnswerSpoken = resolved.spoken;
+    question.isCorrect = isCorrect;
+    question.scoreEarned = isCorrect ? session.pointsPerQuestion : 0;
+
+    const hasNext = session.currentIndex + 1 < session.questionHistory.length;
+    if (hasNext) {
+      session.currentIndex += 1;
+    } else {
+      session.isFinished = true;
+    }
+
+    return {
+      question: question,
+      isCorrect: isCorrect,
+      alreadyAnswered: false,
+      hasNext: hasNext,
+      summary: getSessionSummary(session),
+    };
+  }
+
+  function describeSettings(rawSettings) {
+    const settings = normalizeSettings(rawSettings);
+    const keyText = settings.includeAccidentals ? '검은 건반 포함(12음)' : '흰 건반만(7음)';
+    const modeMap = {
+      single: '단음만',
+      chord: '화음만',
+      mixed: '단음 + 화음 혼합',
+    };
+    return (
+      '음역 ' +
+      settings.minNote +
+      ' ~ ' +
+      settings.maxNote +
+      ' · ' +
+      keyText +
+      ' · ' +
+      (modeMap[settings.mode] || '단음만') +
+      ' · 총 ' +
+      settings.totalQuestions +
+      '문제'
+    );
+  }
+
+  return {
+    DEFAULT_SETTINGS: DEFAULT_SETTINGS,
+    MIN_SUPPORTED_MIDI: MIN_SUPPORTED_MIDI,
+    MAX_SUPPORTED_MIDI: MAX_SUPPORTED_MIDI,
+    SELECTABLE_MIN_MIDI: SELECTABLE_MIN_MIDI,
+    SELECTABLE_MAX_MIDI: SELECTABLE_MAX_MIDI,
+    PITCH_CLASSES: PITCH_CLASSES,
+    CHORD_QUALITIES: CHORD_QUALITIES,
+    noteNameToMidi: noteNameToMidi,
+    midiToNoteName: midiToNoteName,
+    midiToDisplayLabel: midiToDisplayLabel,
+    midiToSpokenLabel: midiToSpokenLabel,
+    isAccidentalMidi: isAccidentalMidi,
+    getSingleNoteChoices: getSingleNoteChoices,
+    getSelectableBoundaryNotes: getSelectableBoundaryNotes,
+    normalizeSettings: normalizeSettings,
+    buildSingleNotePool: buildSingleNotePool,
+    buildChordCatalog: buildChordCatalog,
+    buildChordPool: buildChordPool,
+    validateSettings: validateSettings,
+    buildChordOptions: buildChordOptions,
+    generateQuestions: generateQuestions,
+    createQuizSession: createQuizSession,
+    getCurrentQuestion: getCurrentQuestion,
+    submitAnswer: submitAnswer,
+    getSessionSummary: getSessionSummary,
+    describeSettings: describeSettings,
+  };
+});

@@ -1,0 +1,6 @@
+Salamander Grand Piano (Yamaha C5) Audio Samples
+Author: Alexander Holm
+License: Creative Commons Attribution 3.0 Unported (CC BY 3.0)
+License URL: https://creativecommons.org/licenses/by/3.0/
+Source: https://tonejs.github.io/audio/salamander/ (MP3-encoded subset derived from Salamander Grand Piano V3)
+Changes: Used selected 3-semitone interval MP3 samples for lightweight web playback via Web Audio API.
