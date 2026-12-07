@@ -16,11 +16,36 @@
   const MIN_SUPPORTED_MIDI = 21;  // A0
   const MAX_SUPPORTED_MIDI = 108; // C8
   const SELECTABLE_MIN_MIDI = 36; // C2
-  const SELECTABLE_MAX_MIDI = 84; // C6
+  const SELECTABLE_MAX_MIDI = 96; // C7
+
+  const RANGE_PRESETS = Object.freeze([
+    Object.freeze({
+      id: 'guitar',
+      label: '통기타 음역대',
+      minNote: 'E2',
+      maxNote: 'E5',
+      desc: 'E2 ~ E5 (중저음~중고음)',
+    }),
+    Object.freeze({
+      id: 'violin',
+      label: '바이올린 음역대',
+      minNote: 'G3',
+      maxNote: 'E6',
+      desc: 'G3 ~ E6 (중음~고음)',
+    }),
+    Object.freeze({
+      id: 'piano',
+      label: '피아노 음역대',
+      minNote: 'C2',
+      maxNote: 'C7',
+      desc: 'C2 ~ C7 (실용 5옥타브)',
+    }),
+  ]);
 
   const DEFAULT_SETTINGS = Object.freeze({
-    minNote: 'C3',
-    maxNote: 'C5',
+    rangePresetId: 'guitar',
+    minNote: 'E2',
+    maxNote: 'E5',
     includeAccidentals: false,
     mode: 'single', // 'single' | 'chord' | 'mixed'
     totalQuestions: 20,
@@ -204,10 +229,43 @@
     };
   }
 
+  function getRangePresetById(id) {
+    if (typeof id !== 'string') {
+      return null;
+    }
+    for (let i = 0; i < RANGE_PRESETS.length; i += 1) {
+      if (RANGE_PRESETS[i].id === id) {
+        return RANGE_PRESETS[i];
+      }
+    }
+    return null;
+  }
+
+  function findRangePresetByNotes(minNote, maxNote) {
+    for (let i = 0; i < RANGE_PRESETS.length; i += 1) {
+      if (RANGE_PRESETS[i].minNote === minNote && RANGE_PRESETS[i].maxNote === maxNote) {
+        return RANGE_PRESETS[i];
+      }
+    }
+    return null;
+  }
+
   function normalizeSettings(rawSettings) {
     const src = rawSettings || {};
-    const minNote = typeof src.minNote === 'string' ? src.minNote.trim() : DEFAULT_SETTINGS.minNote;
-    const maxNote = typeof src.maxNote === 'string' ? src.maxNote.trim() : DEFAULT_SETTINGS.maxNote;
+    const presetById = getRangePresetById(src.rangePresetId);
+    const minNote =
+      typeof src.minNote === 'string' && src.minNote.trim()
+        ? src.minNote.trim()
+        : presetById
+          ? presetById.minNote
+          : DEFAULT_SETTINGS.minNote;
+    const maxNote =
+      typeof src.maxNote === 'string' && src.maxNote.trim()
+        ? src.maxNote.trim()
+        : presetById
+          ? presetById.maxNote
+          : DEFAULT_SETTINGS.maxNote;
+    const matchedPreset = presetById || findRangePresetByNotes(minNote, maxNote);
     const includeAccidentals = Boolean(src.includeAccidentals);
     const mode = VALID_MODES.indexOf(src.mode) >= 0 ? src.mode : DEFAULT_SETTINGS.mode;
     const totalQuestions =
@@ -216,6 +274,7 @@
         : DEFAULT_SETTINGS.totalQuestions;
 
     return {
+      rangePresetId: matchedPreset ? matchedPreset.id : null,
       minNote: minNote,
       maxNote: maxNote,
       includeAccidentals: includeAccidentals,
@@ -682,6 +741,10 @@
 
   function describeSettings(rawSettings) {
     const settings = normalizeSettings(rawSettings);
+    const preset = getRangePresetById(settings.rangePresetId) || findRangePresetByNotes(settings.minNote, settings.maxNote);
+    const rangeText = preset
+      ? preset.label + ' (' + settings.minNote + ' ~ ' + settings.maxNote + ')'
+      : '음역 ' + settings.minNote + ' ~ ' + settings.maxNote;
     const keyText = settings.includeAccidentals ? '검은 건반 포함(12음)' : '흰 건반만(7음)';
     const modeMap = {
       single: '단음만',
@@ -689,10 +752,7 @@
       mixed: '단음 + 화음 혼합',
     };
     return (
-      '음역 ' +
-      settings.minNote +
-      ' ~ ' +
-      settings.maxNote +
+      rangeText +
       ' · ' +
       keyText +
       ' · ' +
@@ -705,6 +765,7 @@
 
   return {
     DEFAULT_SETTINGS: DEFAULT_SETTINGS,
+    RANGE_PRESETS: RANGE_PRESETS,
     MIN_SUPPORTED_MIDI: MIN_SUPPORTED_MIDI,
     MAX_SUPPORTED_MIDI: MAX_SUPPORTED_MIDI,
     SELECTABLE_MIN_MIDI: SELECTABLE_MIN_MIDI,
@@ -716,6 +777,7 @@
     midiToDisplayLabel: midiToDisplayLabel,
     midiToSpokenLabel: midiToSpokenLabel,
     isAccidentalMidi: isAccidentalMidi,
+    getRangePresetById: getRangePresetById,
     getSingleNoteChoices: getSingleNoteChoices,
     getSelectableBoundaryNotes: getSelectableBoundaryNotes,
     normalizeSettings: normalizeSettings,

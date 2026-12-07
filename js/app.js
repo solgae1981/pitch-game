@@ -20,20 +20,9 @@
   const resultView = document.getElementById('result-view');
 
   const setupHeading = document.getElementById('setup-heading');
-  const presetButtons = Array.from(document.querySelectorAll('.preset-btn'));
-  const minNoteValueEl = document.getElementById('min-note-value');
-  const maxNoteValueEl = document.getElementById('max-note-value');
-  const btnMinDown = document.getElementById('btn-min-down');
-  const btnMinUp = document.getElementById('btn-min-up');
-  const btnMaxDown = document.getElementById('btn-max-down');
-  const btnMaxUp = document.getElementById('btn-max-up');
-  const setupLiveEl = document.getElementById('setup-live');
-
-  const rangeErrorBox = document.getElementById('range-error-box');
-  const rangeErrorText = document.getElementById('range-error-text');
-  const btnFixRange = document.getElementById('btn-fix-range');
 
   const radioCards = Array.from(document.querySelectorAll('.option-card[data-radio-card]'));
+  const rangeRadios = Array.from(document.querySelectorAll('input[name="rangePreset"]'));
   const keyRadios = Array.from(document.querySelectorAll('input[name="keyRange"]'));
   const modeRadios = Array.from(document.querySelectorAll('input[name="quizMode"]'));
 
@@ -41,12 +30,13 @@
   const btnStartGame = document.getElementById('btn-start-game');
 
   const quizHeading = document.getElementById('quiz-heading');
+  const quizFocusAnchor = document.getElementById('quiz-focus-anchor');
   const quizProgressText = document.getElementById('quiz-progress-text');
-  const quizTypeBadge = document.getElementById('quiz-type-badge');
   const progressFill = document.getElementById('progress-fill');
   const btnReplay = document.getElementById('btn-replay');
   const btnArpeggio = document.getElementById('btn-arpeggio');
   const quizStatusEl = document.getElementById('quiz-status');
+  const quizLiveEl = document.getElementById('quiz-live');
   const answerAreaEl = document.getElementById('answer-area');
   const btnQuitQuiz = document.getElementById('btn-quit-quiz');
 
@@ -68,6 +58,7 @@
 
   // 앱 상태
   const settings = {
+    rangePresetId: Engine.DEFAULT_SETTINGS.rangePresetId,
     minNote: Engine.DEFAULT_SETTINGS.minNote,
     maxNote: Engine.DEFAULT_SETTINGS.maxNote,
     includeAccidentals: Engine.DEFAULT_SETTINGS.includeAccidentals,
@@ -75,7 +66,6 @@
     totalQuestions: Engine.DEFAULT_SETTINGS.totalQuestions,
   };
 
-  let lastSuggestedSettings = null;
   let currentSession = null;
   let isTransitioning = false;
   let advanceTimer = null;
@@ -99,45 +89,6 @@
     }
   }
 
-  function announceSetup(message) {
-    setupLiveEl.textContent = '';
-    window.requestAnimationFrame(function () {
-      setupLiveEl.textContent = message;
-    });
-  }
-
-  function getBoundaryList() {
-    return Engine.getSelectableBoundaryNotes(settings.includeAccidentals);
-  }
-
-  function findClosestBoundaryIndex(list, noteName) {
-    const targetMidi = Engine.noteNameToMidi(noteName);
-    if (targetMidi === null || list.length === 0) {
-      return 0;
-    }
-    let bestIdx = 0;
-    let bestDist = Math.abs(list[0].midi - targetMidi);
-    for (let i = 1; i < list.length; i += 1) {
-      const dist = Math.abs(list[i].midi - targetMidi);
-      if (dist < bestDist) {
-        bestIdx = i;
-        bestDist = dist;
-      }
-    }
-    return bestIdx;
-  }
-
-  function snapRangeToBoundaryList() {
-    const list = getBoundaryList();
-    if (list.length === 0) {
-      return;
-    }
-    const minIdx = findClosestBoundaryIndex(list, settings.minNote);
-    const maxIdx = findClosestBoundaryIndex(list, settings.maxNote);
-    settings.minNote = list[minIdx].note;
-    settings.maxNote = list[maxIdx].note;
-  }
-
   function syncOptionCardStyles() {
     radioCards.forEach(function (card) {
       const input = card.querySelector('input[type="radio"]');
@@ -147,69 +98,11 @@
     });
   }
 
-  function syncPresetButtons() {
-    presetButtons.forEach(function (btn) {
-      const pMin = btn.getAttribute('data-preset-min');
-      const pMax = btn.getAttribute('data-preset-max');
-      const isActive = settings.minNote === pMin && settings.maxNote === pMax;
-      btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
-    });
-  }
-
   function renderSetupState() {
-    const list = getBoundaryList();
-    const minIdx = findClosestBoundaryIndex(list, settings.minNote);
-    const maxIdx = findClosestBoundaryIndex(list, settings.maxNote);
-
-    const minItem = list[minIdx];
-    const maxItem = list[maxIdx];
-
-    minNoteValueEl.textContent = '시작 음: ' + (minItem ? minItem.display : settings.minNote);
-    maxNoteValueEl.textContent = '끝 음: ' + (maxItem ? maxItem.display : settings.maxNote);
-
-    btnMinDown.disabled = minIdx <= 0;
-    btnMinUp.disabled = minIdx >= list.length - 1;
-    btnMaxDown.disabled = maxIdx <= 0;
-    btnMaxUp.disabled = maxIdx >= list.length - 1;
-
-    syncPresetButtons();
     syncOptionCardStyles();
-
     settingsSummaryEl.textContent = Engine.describeSettings(settings);
-
     const check = Engine.validateSettings(settings);
-    if (!check.valid) {
-      lastSuggestedSettings = check.suggestedSettings || null;
-      rangeErrorText.textContent = check.message;
-      rangeErrorBox.hidden = false;
-      btnFixRange.hidden = !lastSuggestedSettings;
-      btnStartGame.disabled = true;
-    } else {
-      lastSuggestedSettings = null;
-      rangeErrorText.textContent = '';
-      rangeErrorBox.hidden = true;
-      btnStartGame.disabled = false;
-    }
-  }
-
-  function stepNote(which, delta) {
-    const list = getBoundaryList();
-    if (list.length === 0) {
-      return;
-    }
-    const currentNote = which === 'min' ? settings.minNote : settings.maxNote;
-    const currentIdx = findClosestBoundaryIndex(list, currentNote);
-    const nextIdx = Math.max(0, Math.min(list.length - 1, currentIdx + delta));
-    const nextItem = list[nextIdx];
-
-    if (which === 'min') {
-      settings.minNote = nextItem.note;
-      announceSetup('시작 음 ' + nextItem.spoken);
-    } else {
-      settings.maxNote = nextItem.note;
-      announceSetup('끝 음 ' + nextItem.spoken);
-    }
-    renderSetupState();
+    btnStartGame.disabled = !check.valid;
   }
 
   function switchView(viewName) {
@@ -218,14 +111,46 @@
     resultView.hidden = viewName !== 'result';
   }
 
+  function announceQuizFeedback(message) {
+    if (!quizLiveEl) {
+      return;
+    }
+    quizLiveEl.textContent = '';
+    if (!message) {
+      return;
+    }
+    window.requestAnimationFrame(function () {
+      quizLiveEl.textContent = message;
+    });
+  }
+
+  function focusQuizAnchor() {
+    if (!quizFocusAnchor) {
+      return;
+    }
+    try {
+      quizFocusAnchor.focus({ preventScroll: true });
+    } catch (_err) {
+      quizFocusAnchor.focus();
+    }
+  }
+
   function setQuizStatus(kind, message) {
     quizStatusEl.classList.remove('is-correct', 'is-wrong');
+    if (!message || kind === 'idle') {
+      quizStatusEl.textContent = '';
+      quizStatusEl.hidden = true;
+      announceQuizFeedback('');
+      return;
+    }
     if (kind === 'correct') {
       quizStatusEl.classList.add('is-correct');
     } else if (kind === 'wrong') {
       quizStatusEl.classList.add('is-wrong');
     }
     quizStatusEl.textContent = message;
+    quizStatusEl.hidden = false;
+    announceQuizFeedback(message);
   }
 
   function playCurrentQuestionAudio(mode) {
@@ -327,22 +252,16 @@
       summary.correctCount +
       '개';
 
-    quizTypeBadge.textContent = question.type === 'chord' ? '화음 문제' : '단음 문제';
     progressFill.style.width = Math.round((question.index / summary.totalQuestions) * 100) + '%';
 
     btnReplay.disabled = false;
     btnArpeggio.hidden = question.type !== 'chord';
     btnArpeggio.disabled = false;
 
-    setQuizStatus(
-      'idle',
-      question.type === 'chord'
-        ? question.index + '번 화음 문제입니다. 소리를 듣고 알맞은 화음을 선택해 주세요.'
-        : question.index + '번 단음 문제입니다. 소리를 듣고 알맞은 음 이름을 선택해 주세요.'
-    );
+    setQuizStatus('idle', '');
 
     renderAnswerButtons(question);
-    btnReplay.focus();
+    focusQuizAnchor();
 
     if (shouldAutoPlay) {
       autoPlayTimer = window.setTimeout(function () {
@@ -545,6 +464,7 @@
     clearTimers();
     AudioEngine.stop();
     clearActiveReviewButton();
+    setQuizStatus('idle', '');
     isTransitioning = false;
     reviewFilter = 'all';
 
@@ -569,9 +489,6 @@
     const check = Engine.validateSettings(settings);
     if (!check.valid) {
       renderSetupState();
-      if (!btnFixRange.hidden) {
-        btnFixRange.focus();
-      }
       return;
     }
 
@@ -600,6 +517,7 @@
     AudioEngine.stop();
     AudioEngine.stopSfx();
     clearActiveReviewButton();
+    setQuizStatus('idle', '');
     isTransitioning = false;
     currentSession = null;
 
@@ -607,46 +525,6 @@
     renderSetupState();
     setupHeading.focus();
   }
-
-  // 이벤트 연결: 프리셋 버튼
-  presetButtons.forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      const pMin = btn.getAttribute('data-preset-min');
-      const pMax = btn.getAttribute('data-preset-max');
-      if (pMin && pMax) {
-        settings.minNote = pMin;
-        settings.maxNote = pMax;
-        renderSetupState();
-        announceSetup('음역 구간 ' + pMin + '부터 ' + pMax + '까지 선택됨');
-      }
-    });
-  });
-
-  // 이벤트 연결: 음역 스텝 버튼
-  btnMinDown.addEventListener('click', function () {
-    stepNote('min', -1);
-  });
-  btnMinUp.addEventListener('click', function () {
-    stepNote('min', 1);
-  });
-  btnMaxDown.addEventListener('click', function () {
-    stepNote('max', -1);
-  });
-  btnMaxUp.addEventListener('click', function () {
-    stepNote('max', 1);
-  });
-
-  // 이벤트 연결: 권장 음역 보정 버튼
-  btnFixRange.addEventListener('click', function () {
-    if (!lastSuggestedSettings) {
-      return;
-    }
-    settings.minNote = lastSuggestedSettings.minNote;
-    settings.maxNote = lastSuggestedSettings.maxNote;
-    renderSetupState();
-    announceSetup('권장 음역 ' + settings.minNote + '부터 ' + settings.maxNote + '로 보정되었습니다.');
-    btnStartGame.focus();
-  });
 
   // 이벤트 연결: 라디오 옵션 카드 클릭 위임 (보이스오버 중복 낭독 방지 + 마우스/터치 편의)
   radioCards.forEach(function (card) {
@@ -661,13 +539,27 @@
     });
   });
 
+  rangeRadios.forEach(function (radio) {
+    radio.addEventListener('change', function () {
+      if (!radio.checked) {
+        return;
+      }
+      const preset = Engine.getRangePresetById(radio.value);
+      if (preset) {
+        settings.rangePresetId = preset.id;
+        settings.minNote = preset.minNote;
+        settings.maxNote = preset.maxNote;
+      }
+      renderSetupState();
+    });
+  });
+
   keyRadios.forEach(function (radio) {
     radio.addEventListener('change', function () {
       if (!radio.checked) {
         return;
       }
       settings.includeAccidentals = radio.value === 'all';
-      snapRangeToBoundaryList();
       renderSetupState();
     });
   });

@@ -62,47 +62,44 @@
     <!-- 1. 설정 화면 -->
     <div id="setup-view" class="view-panel" role="presentation">
       <div class="setting-block" role="presentation">
-        <h2 id="setup-heading" class="block-heading" tabindex="-1">음역 구간 설정</h2>
-        <p class="setting-hint">C4는 4옥타브의 도(가운데 도)입니다.</p>
-
-        <div class="preset-grid" role="presentation">
-          <button type="button" class="preset-btn" data-preset-min="C3" data-preset-max="C5" aria-pressed="true">
-            C3 ~ C5 (기본)
-          </button>
-          <button type="button" class="preset-btn" data-preset-min="C3" data-preset-max="C4" aria-pressed="false">
-            C3 ~ C4 (중저음)
-          </button>
-          <button type="button" class="preset-btn" data-preset-min="C4" data-preset-max="C5" aria-pressed="false">
-            C4 ~ C5 (중고음)
-          </button>
-          <button type="button" class="preset-btn" data-preset-min="C2" data-preset-max="C5" aria-pressed="false">
-            C2 ~ C5 (넓은 음역)
-          </button>
-        </div>
-
-        <div class="stepper-list" role="presentation">
-          <div class="stepper-row" role="presentation">
-            <p id="min-note-value" class="stepper-value">시작 음: C3 (도3)</p>
-            <div class="stepper-controls" role="presentation">
-              <button type="button" id="btn-min-down" class="step-btn" aria-label="시작 음 낮추기">낮추기</button>
-              <button type="button" id="btn-min-up" class="step-btn" aria-label="시작 음 높이기">높이기</button>
-            </div>
+        <h2 id="setup-heading" class="block-heading" tabindex="-1">음역대 설정</h2>
+        <div class="option-grid option-grid--three" role="presentation">
+          <div class="option-card is-selected" data-radio-card="range-guitar" role="presentation">
+            <input
+              type="radio"
+              id="range-guitar"
+              name="rangePreset"
+              value="guitar"
+              aria-label="통기타 음역대, E2부터 E5까지"
+              checked
+            >
+            <span class="option-title" aria-hidden="true">통기타 음역대</span>
+            <span class="option-desc" aria-hidden="true">E2 ~ E5 · 중저음~중고음</span>
           </div>
 
-          <div class="stepper-row" role="presentation">
-            <p id="max-note-value" class="stepper-value">끝 음: C5 (도5)</p>
-            <div class="stepper-controls" role="presentation">
-              <button type="button" id="btn-max-down" class="step-btn" aria-label="끝 음 낮추기">낮추기</button>
-              <button type="button" id="btn-max-up" class="step-btn" aria-label="끝 음 높이기">높이기</button>
-            </div>
+          <div class="option-card" data-radio-card="range-violin" role="presentation">
+            <input
+              type="radio"
+              id="range-violin"
+              name="rangePreset"
+              value="violin"
+              aria-label="바이올린 음역대, G3부터 E6까지"
+            >
+            <span class="option-title" aria-hidden="true">바이올린 음역대</span>
+            <span class="option-desc" aria-hidden="true">G3 ~ E6 · 중음~고음</span>
           </div>
-        </div>
 
-        <p id="setup-live" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
-
-        <div id="range-error-box" class="alert-box" role="presentation" hidden>
-          <p id="range-error-text" class="alert-text" role="alert"></p>
-          <button type="button" id="btn-fix-range" class="action-btn action-btn--secondary">권장 음역으로 보정</button>
+          <div class="option-card" data-radio-card="range-piano" role="presentation">
+            <input
+              type="radio"
+              id="range-piano"
+              name="rangePreset"
+              value="piano"
+              aria-label="피아노 음역대, C2부터 C7까지, 실용 5옥타브"
+            >
+            <span class="option-title" aria-hidden="true">피아노 음역대</span>
+            <span class="option-desc" aria-hidden="true">C2 ~ C7 · 실용 5옥타브</span>
+          </div>
         </div>
       </div>
 
@@ -179,7 +176,7 @@
       </div>
 
       <div class="start-block" role="presentation">
-        <p id="settings-summary" class="summary-pill">음역 C3 ~ C5 · 흰 건반만(7음) · 단음만 · 총 20문제</p>
+        <p id="settings-summary" class="summary-pill">통기타 음역대 (E2 ~ E5) · 흰 건반만(7음) · 단음만 · 총 20문제</p>
         <button type="button" id="btn-start-game" class="action-btn action-btn--primary">
           게임 시작 (20문제)
         </button>
@@ -190,14 +187,12 @@
     <div id="quiz-view" class="view-panel" role="presentation" hidden>
       <div class="quiz-top" role="presentation">
         <h2 id="quiz-heading" class="quiz-heading" tabindex="-1">1번 문제</h2>
-        <div class="quiz-metrics" role="presentation">
-          <p id="quiz-progress-text" class="metric-text">1 / 20문제 · 점수 0점 · 정답 0개</p>
-          <p id="quiz-type-badge" class="type-badge">단음 문제</p>
-        </div>
         <div class="progress-track" aria-hidden="true">
           <span id="progress-fill" class="progress-fill"></span>
         </div>
       </div>
+
+      <span id="quiz-focus-anchor" class="sr-only" tabindex="-1">&#8203;</span>
 
       <div class="audio-controls" role="presentation">
         <button type="button" id="btn-replay" class="action-btn action-btn--accent">
@@ -208,13 +203,13 @@
         </button>
       </div>
 
-      <p id="quiz-status" class="status-banner" role="status" aria-live="polite" aria-atomic="true">
-        소리를 듣고 알맞은 답을 선택해 주세요.
-      </p>
+      <p id="quiz-status" class="status-banner" aria-hidden="true" hidden></p>
+      <p id="quiz-live" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
 
       <div id="answer-area" class="answer-area" role="presentation"></div>
 
       <div class="quiz-footer-actions" role="presentation">
+        <p id="quiz-progress-text" class="metric-text">1 / 20문제 · 점수 0점 · 정답 0개</p>
         <button type="button" id="btn-quit-quiz" class="action-btn action-btn--subtle">
           설정으로 돌아가기
         </button>
