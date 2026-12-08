@@ -35,7 +35,6 @@
   const btnReplay = document.getElementById('btn-replay');
   const btnArpeggio = document.getElementById('btn-arpeggio');
   const quizStatusEl = document.getElementById('quiz-status');
-  const quizLiveEl = document.getElementById('quiz-live');
   const answerAreaEl = document.getElementById('answer-area');
   const btnQuitQuiz = document.getElementById('btn-quit-quiz');
 
@@ -69,7 +68,6 @@
   let isTransitioning = false;
   let advanceTimer = null;
   let autoPlayTimer = null;
-  let liveTimer = null;
   let renderedAnswerLayout = null;
   let reviewFilter = 'all'; // 'all' | 'wrong'
   let activeReviewButton = null;
@@ -87,10 +85,6 @@
     if (autoPlayTimer !== null) {
       window.clearTimeout(autoPlayTimer);
       autoPlayTimer = null;
-    }
-    if (liveTimer !== null) {
-      window.clearTimeout(liveTimer);
-      liveTimer = null;
     }
   }
 
@@ -116,60 +110,33 @@
     resultView.hidden = viewName !== 'result';
   }
 
-  function announceQuizFeedback(message, delayMs) {
-    if (!quizLiveEl) {
+  function focusQuizStatus() {
+    if (!quizStatusEl || quizView.hidden) {
       return;
     }
-    if (liveTimer !== null) {
-      window.clearTimeout(liveTimer);
-      liveTimer = null;
-    }
-    quizLiveEl.textContent = '';
-    if (!message) {
-      return;
-    }
-    const waitMs = typeof delayMs === 'number' && delayMs > 0 ? delayMs : 0;
-    if (waitMs > 0) {
-      liveTimer = window.setTimeout(function () {
-        liveTimer = null;
-        quizLiveEl.textContent = message;
-      }, waitMs);
-    } else {
-      window.requestAnimationFrame(function () {
-        quizLiveEl.textContent = message;
-      });
-    }
-  }
-
-  function focusReplayButton() {
-    if (!btnReplay || quizView.hidden) {
-      return;
-    }
-    // 뷰 전환 직후 iOS Safari 보이스오버가 버튼 영역을 인식하도록 레이아웃 확정
+    // 뷰 전환·문구 갱신 직후 iOS Safari 보이스오버가 영역을 인식하도록 레이아웃 확정
     void quizView.offsetHeight;
     try {
-      btnReplay.focus({ preventScroll: true });
+      quizStatusEl.focus({ preventScroll: true });
     } catch (_err) {
-      btnReplay.focus();
+      quizStatusEl.focus();
     }
   }
 
-  function setQuizStatus(kind, message, spokenMessage, liveDelayMs) {
+  function setQuizStatus(kind, message) {
     quizStatusEl.classList.remove('is-correct', 'is-wrong');
-    if (!message || kind === 'idle') {
-      quizStatusEl.textContent = '';
-      quizStatusEl.hidden = true;
-      announceQuizFeedback('');
-      return;
-    }
     if (kind === 'correct') {
       quizStatusEl.classList.add('is-correct');
     } else if (kind === 'wrong') {
       quizStatusEl.classList.add('is-wrong');
     }
-    quizStatusEl.textContent = message;
-    quizStatusEl.hidden = false;
-    announceQuizFeedback(spokenMessage || message, liveDelayMs);
+    if (typeof message === 'string' && message.length > 0) {
+      quizStatusEl.textContent = message;
+    }
+  }
+
+  function relaxQuizStatusStyle() {
+    quizStatusEl.classList.remove('is-correct', 'is-wrong');
   }
 
   function playCurrentQuestionAudio(mode) {
@@ -324,11 +291,16 @@
     btnArpeggio.hidden = question.type !== 'chord';
     btnArpeggio.disabled = false;
 
-    setQuizStatus('idle', '');
+    if (typeof opts.statusMessage === 'string' && opts.statusMessage.length > 0) {
+      setQuizStatus('neutral', opts.statusMessage);
+    } else {
+      // 다음 문제 전환 시 텍스트는 유지하고 강조색만 해제해 보이스오버 초점 이탈·재낭독 방지
+      relaxQuizStatusStyle();
+    }
 
     renderAnswerButtons(question);
     if (shouldMoveFocus) {
-      focusReplayButton();
+      focusQuizStatus();
     }
 
     if (shouldAutoPlay) {
@@ -353,14 +325,17 @@
       return;
     }
 
-    // 다음 문제가 남아 있으면 동기 클릭 시점에 먼저 '문제 다시 듣기'로 초점을 이동해
-    // iOS 보이스오버의 비동기 초점 무시 및 최상단 리셋을 방지 (재생 클릭은 isTransitioning으로 차단)
-    btnReplay.disabled = false;
-    if (result.hasNext) {
-      focusReplayButton();
+    // 결과 문구를 먼저 갱신한 뒤 동기 클릭 시점에 메시지 영역으로 초점 이동
+    // (보이스오버가 결과만 1회 낭독하고, 다음 문제 음 재생 시 초점이 그 자리에 조용히 유지됨)
+    if (result.isCorrect) {
+      setQuizStatus('correct', '정답입니다! ' + result.question.correctAnswer);
+    } else {
+      setQuizStatus('wrong', '오답입니다. 정답은 ' + result.question.correctAnswer + '입니다.');
     }
+    focusQuizStatus();
 
-    // 답안 및 펼침화음 버튼 일시 잠금 (연속 터치 충돌 방지)
+    // 답안 및 재생 버튼 일시 잠금 (연속 터치 충돌 방지)
+    btnReplay.disabled = true;
     btnArpeggio.disabled = true;
     const allButtons = Array.from(answerAreaEl.querySelectorAll('button'));
     allButtons.forEach(function (btn) {
@@ -370,27 +345,12 @@
       }
     });
 
-    const spokenAnswer = result.question.correctAnswerSpoken || result.question.correctAnswer;
-    const liveDelayMs = result.hasNext ? 180 : 0;
-
     if (result.isCorrect) {
       clickedButton.classList.add('is-correct');
       AudioEngine.playCorrectSfx({ stopNotes: true });
-      setQuizStatus(
-        'correct',
-        '정답입니다! ' + result.question.correctAnswer,
-        '정답입니다! ' + spokenAnswer,
-        liveDelayMs
-      );
     } else {
       clickedButton.classList.add('is-wrong');
       AudioEngine.playWrongSfx({ stopNotes: true });
-      setQuizStatus(
-        'wrong',
-        '오답입니다. 정답은 ' + result.question.correctAnswer + '입니다.',
-        '오답입니다. 정답은 ' + spokenAnswer + '입니다.',
-        liveDelayMs
-      );
     }
 
     // 점수 현황 즉시 갱신
@@ -404,7 +364,7 @@
       result.summary.correctCount +
       '개';
 
-    const delayMs = result.isCorrect ? 1600 : 2500;
+    const delayMs = result.isCorrect ? 1350 : 2250;
     advanceTimer = window.setTimeout(function () {
       advanceTimer = null;
       if (!currentSession) {
@@ -551,7 +511,7 @@
     clearTimers();
     AudioEngine.stop();
     clearActiveReviewButton();
-    setQuizStatus('idle', '');
+    relaxQuizStatusStyle();
     isTransitioning = false;
     reviewFilter = 'all';
 
@@ -597,7 +557,11 @@
     AudioEngine.preload(allMidis);
 
     switchView('quiz');
-    renderCurrentQuestion(true, { moveFocus: true, autoPlayDelayMs: 950 });
+    renderCurrentQuestion(true, {
+      moveFocus: true,
+      autoPlayDelayMs: 1250,
+      statusMessage: '게임을 시작합니다.',
+    });
   }
 
   function returnToSetup() {
@@ -605,7 +569,7 @@
     AudioEngine.stop();
     AudioEngine.stopSfx();
     clearActiveReviewButton();
-    setQuizStatus('idle', '');
+    setQuizStatus('neutral', '게임을 시작합니다.');
     isTransitioning = false;
     currentSession = null;
     renderedAnswerLayout = null;
