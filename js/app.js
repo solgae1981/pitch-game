@@ -364,7 +364,7 @@
       result.summary.correctCount +
       '개';
 
-    const delayMs = result.isCorrect ? 1350 : 2250;
+    const delayMs = result.isCorrect ? 2350 : 3250;
     advanceTimer = window.setTimeout(function () {
       advanceTimer = null;
       if (!currentSession) {
@@ -559,7 +559,7 @@
     switchView('quiz');
     renderCurrentQuestion(true, {
       moveFocus: true,
-      autoPlayDelayMs: 1250,
+      autoPlayDelayMs: 2250,
       statusMessage: '게임을 시작합니다.',
     });
   }
