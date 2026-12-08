@@ -30,7 +30,6 @@
   const btnStartGame = document.getElementById('btn-start-game');
 
   const quizHeading = document.getElementById('quiz-heading');
-  const quizFocusAnchor = document.getElementById('quiz-focus-anchor');
   const quizProgressText = document.getElementById('quiz-progress-text');
   const progressFill = document.getElementById('progress-fill');
   const btnReplay = document.getElementById('btn-replay');
@@ -70,6 +69,8 @@
   let isTransitioning = false;
   let advanceTimer = null;
   let autoPlayTimer = null;
+  let liveTimer = null;
+  let renderedAnswerLayout = null;
   let reviewFilter = 'all'; // 'all' | 'wrong'
   let activeReviewButton = null;
 
@@ -86,6 +87,10 @@
     if (autoPlayTimer !== null) {
       window.clearTimeout(autoPlayTimer);
       autoPlayTimer = null;
+    }
+    if (liveTimer !== null) {
+      window.clearTimeout(liveTimer);
+      liveTimer = null;
     }
   }
 
@@ -111,31 +116,45 @@
     resultView.hidden = viewName !== 'result';
   }
 
-  function announceQuizFeedback(message) {
+  function announceQuizFeedback(message, delayMs) {
     if (!quizLiveEl) {
       return;
+    }
+    if (liveTimer !== null) {
+      window.clearTimeout(liveTimer);
+      liveTimer = null;
     }
     quizLiveEl.textContent = '';
     if (!message) {
       return;
     }
-    window.requestAnimationFrame(function () {
-      quizLiveEl.textContent = message;
-    });
+    const waitMs = typeof delayMs === 'number' && delayMs > 0 ? delayMs : 0;
+    if (waitMs > 0) {
+      liveTimer = window.setTimeout(function () {
+        liveTimer = null;
+        quizLiveEl.textContent = message;
+      }, waitMs);
+    } else {
+      window.requestAnimationFrame(function () {
+        quizLiveEl.textContent = message;
+      });
+    }
   }
 
-  function focusQuizAnchor() {
-    if (!quizFocusAnchor) {
+  function focusReplayButton() {
+    if (!btnReplay || quizView.hidden) {
       return;
     }
+    // 뷰 전환 직후 iOS Safari 보이스오버가 버튼 영역을 인식하도록 레이아웃 확정
+    void quizView.offsetHeight;
     try {
-      quizFocusAnchor.focus({ preventScroll: true });
+      btnReplay.focus({ preventScroll: true });
     } catch (_err) {
-      quizFocusAnchor.focus();
+      btnReplay.focus();
     }
   }
 
-  function setQuizStatus(kind, message) {
+  function setQuizStatus(kind, message, spokenMessage, liveDelayMs) {
     quizStatusEl.classList.remove('is-correct', 'is-wrong');
     if (!message || kind === 'idle') {
       quizStatusEl.textContent = '';
@@ -150,7 +169,7 @@
     }
     quizStatusEl.textContent = message;
     quizStatusEl.hidden = false;
-    announceQuizFeedback(message);
+    announceQuizFeedback(spokenMessage || message, liveDelayMs);
   }
 
   function playCurrentQuestionAudio(mode) {
@@ -168,10 +187,28 @@
   }
 
   function renderAnswerButtons(question) {
-    answerAreaEl.innerHTML = '';
-
     if (question.type === 'single') {
+      const layoutKey = currentSession.settings.includeAccidentals ? 'single-all' : 'single-white';
       const choices = Engine.getSingleNoteChoices(currentSession.settings.includeAccidentals);
+      const existingButtons =
+        renderedAnswerLayout === layoutKey
+          ? Array.from(answerAreaEl.querySelectorAll('button.note-btn'))
+          : [];
+
+      if (existingButtons.length === choices.length) {
+        existingButtons.forEach(function (btn, idx) {
+          const choice = choices[idx];
+          btn.disabled = false;
+          btn.classList.remove('is-correct', 'is-wrong');
+          btn.setAttribute('data-answer-id', choice.id);
+          btn.setAttribute('aria-label', choice.spoken);
+        });
+        return;
+      }
+
+      answerAreaEl.innerHTML = '';
+      renderedAnswerLayout = layoutKey;
+
       const grid = document.createElement('div');
       grid.className = currentSession.settings.includeAccidentals ? 'note-grid' : 'note-grid note-grid--white';
       grid.setAttribute('role', 'presentation');
@@ -196,18 +233,42 @@
         btn.appendChild(primarySpan);
         btn.appendChild(secondarySpan);
         btn.addEventListener('click', function () {
-          handleAnswerClick(choice.id, btn);
+          handleAnswerClick(btn.getAttribute('data-answer-id'), btn);
         });
         grid.appendChild(btn);
       });
 
       answerAreaEl.appendChild(grid);
     } else {
+      const options = question.options || [];
+      const existingButtons =
+        renderedAnswerLayout === 'chord'
+          ? Array.from(answerAreaEl.querySelectorAll('button.chord-btn'))
+          : [];
+
+      if (existingButtons.length === options.length && options.length > 0) {
+        existingButtons.forEach(function (btn, idx) {
+          const opt = options[idx];
+          btn.disabled = false;
+          btn.classList.remove('is-correct', 'is-wrong');
+          btn.setAttribute('data-answer-id', opt.id);
+          btn.setAttribute('aria-label', opt.spoken);
+          const labelSpan = btn.querySelector('span');
+          if (labelSpan) {
+            labelSpan.textContent = opt.label;
+          }
+        });
+        return;
+      }
+
+      answerAreaEl.innerHTML = '';
+      renderedAnswerLayout = 'chord';
+
       const list = document.createElement('div');
       list.className = 'chord-list';
       list.setAttribute('role', 'presentation');
 
-      (question.options || []).forEach(function (opt) {
+      options.forEach(function (opt) {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'chord-btn';
@@ -220,7 +281,7 @@
 
         btn.appendChild(labelSpan);
         btn.addEventListener('click', function () {
-          handleAnswerClick(opt.id, btn);
+          handleAnswerClick(btn.getAttribute('data-answer-id'), btn);
         });
         list.appendChild(btn);
       });
@@ -229,11 +290,16 @@
     }
   }
 
-  function renderCurrentQuestion(shouldAutoPlay) {
+  function renderCurrentQuestion(shouldAutoPlay, options) {
     if (!currentSession || currentSession.isFinished) {
       showResultScreen();
       return;
     }
+
+    const opts = options || {};
+    const shouldMoveFocus = Boolean(opts.moveFocus);
+    const autoPlayDelayMs =
+      typeof opts.autoPlayDelayMs === 'number' ? opts.autoPlayDelayMs : 220;
 
     clearTimers();
     isTransitioning = false;
@@ -261,13 +327,15 @@
     setQuizStatus('idle', '');
 
     renderAnswerButtons(question);
-    focusQuizAnchor();
+    if (shouldMoveFocus) {
+      focusReplayButton();
+    }
 
     if (shouldAutoPlay) {
       autoPlayTimer = window.setTimeout(function () {
         autoPlayTimer = null;
         playCurrentQuestionAudio('simultaneous');
-      }, 180);
+      }, autoPlayDelayMs);
     }
   }
 
@@ -285,8 +353,14 @@
       return;
     }
 
-    // 답안 및 재생 버튼 일시 잠금 (연속 터치 충돌 방지)
-    btnReplay.disabled = true;
+    // 다음 문제가 남아 있으면 동기 클릭 시점에 먼저 '문제 다시 듣기'로 초점을 이동해
+    // iOS 보이스오버의 비동기 초점 무시 및 최상단 리셋을 방지 (재생 클릭은 isTransitioning으로 차단)
+    btnReplay.disabled = false;
+    if (result.hasNext) {
+      focusReplayButton();
+    }
+
+    // 답안 및 펼침화음 버튼 일시 잠금 (연속 터치 충돌 방지)
     btnArpeggio.disabled = true;
     const allButtons = Array.from(answerAreaEl.querySelectorAll('button'));
     allButtons.forEach(function (btn) {
@@ -296,14 +370,27 @@
       }
     });
 
+    const spokenAnswer = result.question.correctAnswerSpoken || result.question.correctAnswer;
+    const liveDelayMs = result.hasNext ? 180 : 0;
+
     if (result.isCorrect) {
       clickedButton.classList.add('is-correct');
       AudioEngine.playCorrectSfx({ stopNotes: true });
-      setQuizStatus('correct', '정답입니다! ' + result.question.correctAnswer);
+      setQuizStatus(
+        'correct',
+        '정답입니다! ' + result.question.correctAnswer,
+        '정답입니다! ' + spokenAnswer,
+        liveDelayMs
+      );
     } else {
       clickedButton.classList.add('is-wrong');
       AudioEngine.playWrongSfx({ stopNotes: true });
-      setQuizStatus('wrong', '오답입니다. 정답은 ' + result.question.correctAnswer + '입니다.');
+      setQuizStatus(
+        'wrong',
+        '오답입니다. 정답은 ' + result.question.correctAnswer + '입니다.',
+        '오답입니다. 정답은 ' + spokenAnswer + '입니다.',
+        liveDelayMs
+      );
     }
 
     // 점수 현황 즉시 갱신
@@ -317,14 +404,14 @@
       result.summary.correctCount +
       '개';
 
-    const delayMs = result.isCorrect ? 1150 : 2100;
+    const delayMs = result.isCorrect ? 1600 : 2500;
     advanceTimer = window.setTimeout(function () {
       advanceTimer = null;
       if (!currentSession) {
         return;
       }
       if (result.hasNext) {
-        renderCurrentQuestion(true);
+        renderCurrentQuestion(true, { moveFocus: false, autoPlayDelayMs: 220 });
       } else {
         showResultScreen();
       }
@@ -480,6 +567,7 @@
     renderReviewList();
 
     switchView('result');
+    void resultView.offsetHeight;
     resultHeading.focus();
   }
 
@@ -509,7 +597,7 @@
     AudioEngine.preload(allMidis);
 
     switchView('quiz');
-    renderCurrentQuestion(true);
+    renderCurrentQuestion(true, { moveFocus: true, autoPlayDelayMs: 950 });
   }
 
   function returnToSetup() {
@@ -520,9 +608,12 @@
     setQuizStatus('idle', '');
     isTransitioning = false;
     currentSession = null;
+    renderedAnswerLayout = null;
+    answerAreaEl.innerHTML = '';
 
     switchView('setup');
     renderSetupState();
+    void setupView.offsetHeight;
     setupHeading.focus();
   }
 
