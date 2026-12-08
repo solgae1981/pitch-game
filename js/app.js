@@ -68,6 +68,8 @@
   let isTransitioning = false;
   let advanceTimer = null;
   let autoPlayTimer = null;
+  let focusTimer = null;
+  let focusRafId = null;
   let renderedAnswerLayout = null;
   let reviewFilter = 'all'; // 'all' | 'wrong'
   let activeReviewButton = null;
@@ -76,6 +78,17 @@
   let localServerActive = false;
   let heartbeatTimer = null;
   let closingSent = false;
+
+  function clearFocusSchedule() {
+    if (focusRafId !== null) {
+      window.cancelAnimationFrame(focusRafId);
+      focusRafId = null;
+    }
+    if (focusTimer !== null) {
+      window.clearTimeout(focusTimer);
+      focusTimer = null;
+    }
+  }
 
   function clearTimers() {
     if (advanceTimer !== null) {
@@ -86,6 +99,7 @@
       window.clearTimeout(autoPlayTimer);
       autoPlayTimer = null;
     }
+    clearFocusSchedule();
   }
 
   function syncOptionCardStyles() {
@@ -108,19 +122,45 @@
     setupView.hidden = viewName !== 'setup';
     quizView.hidden = viewName !== 'quiz';
     resultView.hidden = viewName !== 'result';
+    if (typeof window.scrollTo === 'function') {
+      window.scrollTo(0, 0);
+    }
   }
 
   function focusQuizStatus() {
     if (!quizStatusEl || quizView.hidden) {
       return;
     }
-    // 뷰 전환·문구 갱신 직후 iOS Safari 보이스오버가 영역을 인식하도록 레이아웃 확정
+    clearFocusSchedule();
+    // 문구 갱신 직후 iOS Safari 보이스오버가 영역을 인식하도록 레이아웃 확정
     void quizView.offsetHeight;
     try {
       quizStatusEl.focus({ preventScroll: true });
     } catch (_err) {
       quizStatusEl.focus();
     }
+  }
+
+  function focusAfterViewSwitch(targetEl) {
+    if (!targetEl) {
+      return;
+    }
+    clearFocusSchedule();
+    // hidden 해제 직후 iOS WebKit 접근성 트리(AXTree) 반영이 끝난 뒤 초점을 이동
+    focusRafId = window.requestAnimationFrame(function () {
+      focusRafId = null;
+      focusTimer = window.setTimeout(function () {
+        focusTimer = null;
+        if (!targetEl || (targetEl.closest && targetEl.closest('[hidden]'))) {
+          return;
+        }
+        try {
+          targetEl.focus({ preventScroll: false });
+        } catch (_err) {
+          targetEl.focus();
+        }
+      }, 100);
+    });
   }
 
   function setQuizStatus(kind, message) {
@@ -300,7 +340,7 @@
 
     renderAnswerButtons(question);
     if (shouldMoveFocus) {
-      focusQuizStatus();
+      focusAfterViewSwitch(quizStatusEl);
     }
 
     if (shouldAutoPlay) {
@@ -527,8 +567,7 @@
     renderReviewList();
 
     switchView('result');
-    void resultView.offsetHeight;
-    resultHeading.focus();
+    focusAfterViewSwitch(resultHeading);
   }
 
   function startGame() {
@@ -577,8 +616,7 @@
 
     switchView('setup');
     renderSetupState();
-    void setupView.offsetHeight;
-    setupHeading.focus();
+    focusAfterViewSwitch(setupHeading);
   }
 
   // 이벤트 연결: 라디오 옵션 카드 클릭 위임 (보이스오버 중복 낭독 방지 + 마우스/터치 편의)
