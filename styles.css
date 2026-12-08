@@ -539,7 +539,7 @@ input:focus-visible,
   gap: 10px;
 }
 
-/* 20문항 되짚어 보기 목록 */
+/* 15문항 되짚어 보기 목록 */
 .review-block {
   display: flex;
   flex-direction: column;

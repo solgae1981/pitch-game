@@ -1,6 +1,6 @@
 /*
  * 뭔데음감 출제 풀 및 퀴즈 세션 엔진 (quiz_engine.js)
- * - 음역 구간(MIDI 인덱스 기반 경계 처리), 흰·검은 건반 필터링, 단음·화음·혼합 20문항 생성
+ * - 음역 구간(MIDI 인덱스 기반 경계 처리), 흰·검은 건반 필터링, 단음·화음·혼합 15문항 생성
  * - 화음 4지선다 중복 방지 보기 생성, 답안 채점 및 문항별 기록(questionHistory) 관리
  * - 브라우저 전역(window.QuizEngine) 및 Node.js(module.exports) 겸용
  */
@@ -48,7 +48,7 @@
     maxNote: 'E5',
     includeAccidentals: false,
     mode: 'single', // 'single' | 'chord' | 'mixed'
-    totalQuestions: 20,
+    totalQuestions: 15,
   });
 
   const VALID_MODES = ['single', 'chord', 'mixed'];
@@ -599,7 +599,6 @@
           userAnswerId: null,
           userAnswer: null,
           isCorrect: null,
-          scoreEarned: 0,
         });
       } else {
         const picked = pickRandomItem(chordPool, prevChordAnswerId, rng);
@@ -617,12 +616,31 @@
           userAnswerId: null,
           userAnswer: null,
           isCorrect: null,
-          scoreEarned: 0,
         });
       }
     }
 
     return questions;
+  }
+
+  // 정답률(%) 계산: 소수점 둘째 자리에서 반올림하여 소수점 첫째 자리까지 산출
+  function calculateAccuracy(correctCount, totalCount) {
+    if (!totalCount || totalCount <= 0 || !correctCount || correctCount <= 0) {
+      return 0;
+    }
+    return Math.round((correctCount * 1000) / totalCount) / 10;
+  }
+
+  // 정답률(%) 문자열 포맷: 나누어떨어지는 정수(0%, 20%, 100% 등)는 소수점 생략
+  function formatAccuracy(correctCount, totalCount) {
+    if (!totalCount || totalCount <= 0 || !correctCount || correctCount <= 0) {
+      return '0%';
+    }
+    const roundedTenths = Math.round((correctCount * 1000) / totalCount);
+    if (roundedTenths % 10 === 0) {
+      return String(roundedTenths / 10) + '%';
+    }
+    return (roundedTenths / 10).toFixed(1) + '%';
   }
 
   function createQuizSession(rawSettings, rng) {
@@ -632,12 +650,9 @@
     }
     const settings = check.settings;
     const questionHistory = generateQuestions(settings, rng);
-    const pointsPerQuestion = settings.totalQuestions > 0 ? Math.round(100 / settings.totalQuestions) : 5;
 
     return {
       settings: settings,
-      pointsPerQuestion: pointsPerQuestion,
-      maxScore: pointsPerQuestion * settings.totalQuestions,
       currentIndex: 0,
       isFinished: false,
       questionHistory: questionHistory,
@@ -678,7 +693,6 @@
   function getSessionSummary(session) {
     let answeredCount = 0;
     let correctCount = 0;
-    let totalScore = 0;
 
     for (let i = 0; i < session.questionHistory.length; i += 1) {
       const q = session.questionHistory[i];
@@ -688,16 +702,19 @@
       if (q.isCorrect === true) {
         correctCount += 1;
       }
-      totalScore += q.scoreEarned || 0;
     }
 
+    const totalQuestions = session.questionHistory.length;
+
     return {
-      totalQuestions: session.questionHistory.length,
+      totalQuestions: totalQuestions,
       answeredCount: answeredCount,
       correctCount: correctCount,
       wrongCount: answeredCount - correctCount,
-      totalScore: totalScore,
-      maxScore: session.maxScore,
+      accuracy: calculateAccuracy(correctCount, totalQuestions),
+      accuracyText: formatAccuracy(correctCount, totalQuestions),
+      currentAccuracy: calculateAccuracy(correctCount, answeredCount),
+      currentAccuracyText: formatAccuracy(correctCount, answeredCount),
       isFinished: session.isFinished,
     };
   }
@@ -723,7 +740,6 @@
     question.userAnswer = resolved.label;
     question.userAnswerSpoken = resolved.spoken;
     question.isCorrect = isCorrect;
-    question.scoreEarned = isCorrect ? session.pointsPerQuestion : 0;
 
     const hasNext = session.currentIndex + 1 < session.questionHistory.length;
     if (hasNext) {
@@ -793,6 +809,8 @@
     getCurrentQuestion: getCurrentQuestion,
     submitAnswer: submitAnswer,
     getSessionSummary: getSessionSummary,
+    calculateAccuracy: calculateAccuracy,
+    formatAccuracy: formatAccuracy,
     describeSettings: describeSettings,
   };
 });

@@ -1,6 +1,6 @@
 /*
  * 뭔데음감 UI 컨트롤러 (app.js)
- * - 설정 화면, 1~20번 문제 풀이 게임 루프, 20문항 복습 리스트 및 문항별 소리 다시 듣기
+ * - 설정 화면, 1~15번 문제 풀이 게임 루프, 15문항 복습 리스트 및 문항별 소리 다시 듣기
  * - 로컬 서버 실행 시 하트비트·닫힘 감지·수동 프로그램 종료 연동 (정적 웹 호스팅에서는 자동 비활성)
  * - macOS/iOS 보이스오버 접근성 규칙 준수 (라디오 카드 클릭 위임, hidden 연동, live 상태 안내)
  */
@@ -121,6 +121,7 @@
   function renderSetupState() {
     syncOptionCardStyles();
     settingsSummaryEl.textContent = Engine.describeSettings(settings);
+    btnStartGame.textContent = '게임 시작 (' + settings.totalQuestions + '문제)';
     const check = Engine.validateSettings(settings);
     btnStartGame.disabled = !check.valid;
   }
@@ -339,11 +340,10 @@
       question.index +
       ' / ' +
       summary.totalQuestions +
-      '문제 · 점수 ' +
-      summary.totalScore +
-      '점 · 정답 ' +
+      '문제 · 정답 ' +
       summary.correctCount +
-      '개';
+      '개 · 정답률 ' +
+      summary.currentAccuracyText;
 
     progressFill.style.width = Math.round((question.index / summary.totalQuestions) * 100) + '%';
 
@@ -414,16 +414,15 @@
       AudioEngine.playWrongSfx({ stopNotes: true });
     }
 
-    // 점수 현황 즉시 갱신
+    // 진행 및 정답률 현황 즉시 갱신
     quizProgressText.textContent =
       result.question.index +
       ' / ' +
       result.summary.totalQuestions +
-      '문제 · 점수 ' +
-      result.summary.totalScore +
-      '점 · 정답 ' +
+      '문제 · 정답 ' +
       result.summary.correctCount +
-      '개';
+      '개 · 정답률 ' +
+      result.summary.currentAccuracyText;
 
     const delayMs = result.isCorrect ? 2350 : 3250;
     advanceTimer = window.setTimeout(function () {
@@ -509,7 +508,7 @@
 
       const badge = document.createElement('span');
       badge.className = q.isCorrect ? 'review-badge review-badge--correct' : 'review-badge review-badge--wrong';
-      badge.textContent = q.isCorrect ? '정답 (+' + q.scoreEarned + '점)' : '오답';
+      badge.textContent = q.isCorrect ? '정답' : '오답';
 
       head.appendChild(title);
       head.appendChild(badge);
@@ -566,7 +565,8 @@
 
     const summary = currentSession ? Engine.getSessionSummary(currentSession) : null;
     if (summary) {
-      resultScoreText.textContent = summary.totalScore + '점 / ' + summary.maxScore + '점';
+      resultHeading.textContent = summary.totalQuestions + '문제 훈련 완료';
+      resultScoreText.textContent = '정답률 ' + summary.accuracyText;
       resultDetailText.textContent =
         '총 ' + summary.totalQuestions + '문제 중 ' + summary.correctCount + '문제를 맞혔습니다.';
       resultSettingsText.textContent = Engine.describeSettings(currentSession.settings);
@@ -595,7 +595,7 @@
 
     currentSession = Engine.createQuizSession(settings);
 
-    // 20문제에 필요한 피아노 샘플 미리 디코딩
+    // 15문제에 필요한 피아노 샘플 미리 디코딩
     const allMidis = [];
     currentSession.questionHistory.forEach(function (q) {
       q.targetNotes.forEach(function (m) {
@@ -705,7 +705,8 @@
     AudioEngine.stop();
     reviewFilter = 'all';
     renderReviewList();
-    resultStatusEl.textContent = '전체 20문항 복습 목록을 표시합니다.';
+    const totalCount = currentSession ? currentSession.questionHistory.length : settings.totalQuestions;
+    resultStatusEl.textContent = '전체 ' + totalCount + '문항 복습 목록을 표시합니다.';
   });
 
   btnFilterWrong.addEventListener('click', function () {
