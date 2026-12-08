@@ -370,7 +370,8 @@
     if (result.isCorrect) {
       setQuizStatus('correct', '정답입니다! ' + result.question.correctAnswer);
     } else {
-      setQuizStatus('wrong', '오답입니다. 정답은 ' + result.question.correctAnswer + '입니다.');
+      const suffix = result.question.type === 'chord' ? ' 입니다.' : '입니다.';
+      setQuizStatus('wrong', '오답입니다. 정답은 ' + result.question.correctAnswer + suffix);
     }
     focusQuizStatus();
 

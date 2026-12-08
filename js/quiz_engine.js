@@ -95,12 +95,14 @@
       key: 'major',
       suffix: '',
       nameKo: '장3화음',
+      nameEn: 'major',
       intervals: [0, 4, 7],
     },
     {
       key: 'minor',
       suffix: 'm',
       nameKo: '단3화음',
+      nameEn: 'minor',
       intervals: [0, 3, 7],
     },
   ];
@@ -218,8 +220,8 @@
 
   function formatChordDescriptor(rootPcInfo, quality) {
     const chordId = rootPcInfo.alpha + quality.suffix;
-    const label = chordId + ' (' + quality.nameKo + ')';
-    const spoken = rootPcInfo.alphaSpoken + ' ' + quality.nameKo;
+    const label = rootPcInfo.alpha + ' ' + quality.nameEn;
+    const spoken = rootPcInfo.alphaSpoken + ' ' + quality.nameEn;
     return {
       id: chordId,
       rootId: rootPcInfo.id,
