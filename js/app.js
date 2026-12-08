@@ -434,10 +434,6 @@
       activeReviewButton = triggerBtn;
     }
 
-    const modeLabel = mode === 'arpeggio' ? '펼침화음' : '소리';
-    resultStatusEl.textContent =
-      question.index + '번 문제(' + question.correctAnswer + ') ' + modeLabel + '을(를) 재생합니다.';
-
     AudioEngine.playNotes(question.targetNotes, {
       mode: mode === 'arpeggio' ? 'arpeggio' : 'simultaneous',
       onEnd: function () {
@@ -516,10 +512,6 @@
       replayBtn.type = 'button';
       replayBtn.className = 'review-play-btn';
       replayBtn.textContent = '다시 듣기';
-      replayBtn.setAttribute(
-        'aria-label',
-        q.index + '번 다시 듣기, ' + (q.correctAnswerSpoken || q.correctAnswer)
-      );
       replayBtn.addEventListener('click', function () {
         playReviewQuestion(q, 'simultaneous', replayBtn);
       });
@@ -530,10 +522,6 @@
         arpBtn.type = 'button';
         arpBtn.className = 'review-play-btn';
         arpBtn.textContent = '펼침화음 듣기';
-        arpBtn.setAttribute(
-          'aria-label',
-          q.index + '번 펼침화음 듣기, ' + (q.correctAnswerSpoken || q.correctAnswer)
-        );
         arpBtn.addEventListener('click', function () {
           playReviewQuestion(q, 'arpeggio', arpBtn);
         });
