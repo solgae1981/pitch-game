@@ -706,6 +706,96 @@ input:focus-visible,
   color: #dbeafe;
 }
 
+/* 사용방법 및 앱 소개 화면 */
+.setup-guide-row {
+  display: flex;
+  flex-direction: column;
+}
+
+.guide-header {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  border-radius: var(--radius-lg);
+  background-color: var(--surface-alt);
+  border: 1px solid var(--border);
+}
+
+.guide-title {
+  margin: 0;
+  font-size: 1.3rem;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.guide-meta {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--accent-strong);
+}
+
+.guide-lead {
+  margin: 0;
+  font-size: 0.92rem;
+  color: var(--text-muted);
+}
+
+.guide-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 15px 16px;
+  border-radius: var(--radius-lg);
+  background-color: var(--surface-alt);
+  border: 1px solid var(--border);
+}
+
+.guide-section-title {
+  margin: 0;
+  font-size: 1.02rem;
+  font-weight: 800;
+  color: var(--accent-strong);
+}
+
+.guide-subhead {
+  margin: 6px 0 0;
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.guide-text {
+  margin: 0;
+  font-size: 0.92rem;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.guide-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.92rem;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.guide-note {
+  margin: 2px 0 0;
+  font-size: 0.86rem;
+  color: var(--text-muted);
+}
+
+.guide-actions {
+  display: flex;
+  flex-direction: column;
+  padding-top: 4px;
+}
+
 /* 푸터 */
 .app-footer {
   border-top: 1px solid var(--border);
@@ -737,8 +827,39 @@ input:focus-visible,
   color: var(--text-muted);
 }
 
-.credit-text {
+.footer-info {
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.footer-about,
+.footer-contact {
   margin: 0;
+  font-size: 0.86rem;
+  color: var(--text-muted);
+}
+
+.footer-copy-btn {
+  margin-top: 2px;
+}
+
+.copy-email-note {
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: var(--radius-md);
+  background-color: var(--correct-bg);
+  border: 1px solid var(--correct);
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: #a7f3d0;
+}
+
+.credit-text {
+  margin: 4px 0 0;
   font-size: 0.78rem;
   color: #7c89a1;
 }

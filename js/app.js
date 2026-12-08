@@ -16,9 +16,13 @@
 
   // DOM 참조
   const setupView = document.getElementById('setup-view');
+  const guideView = document.getElementById('guide-view');
   const quizView = document.getElementById('quiz-view');
   const resultView = document.getElementById('result-view');
 
+  const btnOpenGuide = document.getElementById('btn-open-guide');
+  const guideHeading = document.getElementById('guide-heading');
+  const btnCloseGuide = document.getElementById('btn-close-guide');
   const setupHeading = document.getElementById('setup-heading');
 
   const radioCards = Array.from(document.querySelectorAll('.option-card[data-radio-card]'));
@@ -53,6 +57,8 @@
 
   const btnShutdownServer = document.getElementById('btn-shutdown-server');
   const shutdownStatusEl = document.getElementById('shutdown-status');
+  const btnCopyEmail = document.getElementById('btn-copy-email');
+  const copyEmailStatusEl = document.getElementById('copy-email-status');
 
   // 앱 상태
   const settings = {
@@ -78,6 +84,7 @@
   let localServerActive = false;
   let heartbeatTimer = null;
   let closingSent = false;
+  let copyStatusTimer = null;
 
   function clearFocusSchedule() {
     if (focusRafId !== null) {
@@ -120,11 +127,24 @@
 
   function switchView(viewName) {
     setupView.hidden = viewName !== 'setup';
+    guideView.hidden = viewName !== 'guide';
     quizView.hidden = viewName !== 'quiz';
     resultView.hidden = viewName !== 'result';
     if (typeof window.scrollTo === 'function') {
       window.scrollTo(0, 0);
     }
+  }
+
+  function openGuide() {
+    clearTimers();
+    switchView('guide');
+    focusAfterViewSwitch(guideHeading);
+  }
+
+  function closeGuide() {
+    clearTimers();
+    switchView('setup');
+    focusAfterViewSwitch(btnOpenGuide);
   }
 
   function focusQuizStatus() {
@@ -656,7 +676,9 @@
     });
   });
 
-  // 이벤트 연결: 게임 시작 / 재생 / 종료 / 재시작
+  // 이벤트 연결: 사용방법 및 앱 소개 / 게임 시작 / 재생 / 종료 / 재시작
+  btnOpenGuide.addEventListener('click', openGuide);
+  btnCloseGuide.addEventListener('click', closeGuide);
   btnStartGame.addEventListener('click', startGame);
 
   btnReplay.addEventListener('click', function () {
@@ -782,8 +804,87 @@
     fetch('/shutdown', { method: 'POST', keepalive: true }).catch(function () {});
   });
 
-  // 데스크톱 키보드 단축키 (R: 다시 듣기, A: 펼침화음 듣기)
+  // 하단 문의 메일 주소 동적 조합 및 클립보드 복사 (무단 수집 방지)
+  function buildContactAddress() {
+    const localPart = [112, 108, 117, 115, 107, 121, 109];
+    const sep = [64];
+    const domainPart = [110, 97, 118, 101, 114, 46, 99, 111, 109];
+    return String.fromCharCode.apply(null, localPart.concat(sep, domainPart));
+  }
+
+  function showCopyEmailStatus(message) {
+    if (!copyEmailStatusEl) {
+      return;
+    }
+    if (copyStatusTimer !== null) {
+      window.clearTimeout(copyStatusTimer);
+      copyStatusTimer = null;
+    }
+    copyEmailStatusEl.hidden = false;
+    copyEmailStatusEl.textContent = '';
+    window.requestAnimationFrame(function () {
+      copyEmailStatusEl.textContent = message;
+    });
+    copyStatusTimer = window.setTimeout(function () {
+      copyStatusTimer = null;
+      copyEmailStatusEl.textContent = '';
+      copyEmailStatusEl.hidden = true;
+    }, 4500);
+  }
+
+  function copyTextFallback(text) {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.setAttribute('aria-hidden', 'true');
+    textarea.style.position = 'fixed';
+    textarea.style.top = '-9999px';
+    textarea.style.left = '-9999px';
+    textarea.style.fontSize = '16px';
+    document.body.appendChild(textarea);
+    textarea.select();
+    textarea.setSelectionRange(0, text.length);
+    let copied = false;
+    try {
+      copied = document.execCommand('copy');
+    } catch (_err) {
+      copied = false;
+    }
+    document.body.removeChild(textarea);
+    return copied;
+  }
+
+  if (btnCopyEmail) {
+    btnCopyEmail.addEventListener('click', function () {
+      const address = buildContactAddress();
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        navigator.clipboard
+          .writeText(address)
+          .then(function () {
+            showCopyEmailStatus('메일 주소가 클립보드에 복사되었습니다.');
+          })
+          .catch(function () {
+            if (copyTextFallback(address)) {
+              showCopyEmailStatus('메일 주소가 클립보드에 복사되었습니다.');
+            } else {
+              showCopyEmailStatus('자동 복사에 실패했습니다. 브라우저 권한을 확인해 주세요.');
+            }
+          });
+      } else if (copyTextFallback(address)) {
+        showCopyEmailStatus('메일 주소가 클립보드에 복사되었습니다.');
+      } else {
+        showCopyEmailStatus('자동 복사에 실패했습니다. 브라우저 권한을 확인해 주세요.');
+      }
+    });
+  }
+
+  // 데스크톱 키보드 단축키 (Esc: 설명 닫기, R: 다시 듣기, A: 펼침화음 듣기)
   document.addEventListener('keydown', function (ev) {
+    if (!guideView.hidden && ev.key === 'Escape') {
+      ev.preventDefault();
+      closeGuide();
+      return;
+    }
     if (quizView.hidden || isTransitioning) {
       return;
     }

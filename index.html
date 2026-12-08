@@ -61,6 +61,12 @@
 
     <!-- 1. 설정 화면 -->
     <div id="setup-view" class="view-panel" role="presentation">
+      <div class="setup-guide-row" role="presentation">
+        <button type="button" id="btn-open-guide" class="action-btn action-btn--secondary">
+          사용방법 및 앱 소개
+        </button>
+      </div>
+
       <div class="setting-block" role="presentation">
         <h2 id="setup-heading" class="block-heading" tabindex="-1">음역대 설정</h2>
         <div class="option-grid option-grid--three" role="presentation">
@@ -183,6 +189,128 @@
       </div>
     </div>
 
+    <!-- 1-2. 사용방법 및 앱 소개 화면 -->
+    <div id="guide-view" class="view-panel" role="presentation" hidden>
+      <div class="guide-header" role="presentation">
+        <h2 id="guide-heading" class="guide-title" tabindex="-1">뭔데음감 사용설명서</h2>
+        <p class="guide-meta">기준 버전: v1.1 (2026년 12월 8일)</p>
+        <p class="guide-lead">본 프로그램은 '솔개의 공방'에서 제작했습니다. 교육과 학습 목적으로 자유로운 사용이 가능합니다.</p>
+      </div>
+
+      <div class="guide-block" role="presentation">
+        <h3 class="guide-section-title">1. 프로그램 소개</h3>
+        <p class="guide-text">뭔데음감은 사용자가 선택한 음역대와 건반 범위, 출제 형태에 따라 단음 또는 화음을 무작위로 20문제 출제하고, 즉시 판정과 문항별 복습을 통해 음감을 기르는 청음 훈련 웹앱입니다.</p>
+        <p class="guide-text">스마트폰 터치 환경과 아이폰·맥 보이스오버(VoiceOver) 음성 낭독 환경 모두에서 끊김 없이 조작할 수 있도록 드롭다운 대신 큰 버튼과 라디오 카드 중심으로 구성했으며, 실제 그랜드 피아노 음원(Salamander Grand Piano, CC BY 3.0)을 사용합니다.</p>
+      </div>
+
+      <div class="guide-block" role="presentation">
+        <h3 class="guide-section-title">2. 접속 및 실행 방법</h3>
+        <p class="guide-subhead">웹 주소로 바로 사용하기 (스마트폰·PC 공용):</p>
+        <ul class="guide-list">
+          <li>접속 주소: https://solgae1981.github.io/pitch-game/</li>
+          <li>별도 설치 없이 Safari, Chrome 등 웹 브라우저에서 위 주소를 열면 바로 훈련을 시작할 수 있습니다.</li>
+          <li>스마트폰에서 앱처럼 쓰려면 브라우저의 공유 메뉴에서 '홈 화면에 추가'를 선택해 두면 편리합니다.</li>
+        </ul>
+      </div>
+
+      <div class="guide-block" role="presentation">
+        <h3 class="guide-section-title">3. 훈련 설정 방법 (설정 화면)</h3>
+        <p class="guide-text">훈련을 시작하기 전에 아래 세 가지 조건을 선택합니다. 선택한 조건은 하단 요약 문구에 실시간으로 표시되며, 준비가 되면 '게임 시작 (20문제)' 버튼을 누릅니다.</p>
+
+        <p class="guide-subhead">음역대 설정 (악기 기준 3종):</p>
+        <ul class="guide-list">
+          <li>통기타 음역대 (기본값): E2 ~ E5 (중저음~중고음) (2길 미부터 5길 미까지)</li>
+          <li>바이올린 음역대: G3 ~ E6 (중음~고음) (3길 솔부터 6길 미까지)</li>
+          <li>피아노 음역대: C2 ~ C7 (실용 5옥타브) (2길 도부터 7길 도까지)</li>
+        </ul>
+        <p class="guide-note">* 바이올린과 피아노의 경우 모든 음역대를 반영한 것은 아니며 주로 쓰이는 음역을 기준으로 한 범위임.</p>
+
+        <p class="guide-subhead">건반 범위 설정:</p>
+        <ul class="guide-list">
+          <li>흰 건반만 (기본값): 자연음 7개(도, 레, 미, 파, 솔, 라, 시)와 자연음으로 구성된 장·단3화음 6종이 출제됩니다.</li>
+          <li>검은 건반 포함: 임시표(#)를 포함한 12음과 전조 장·단3화음 24종이 출제됩니다.</li>
+        </ul>
+
+        <p class="guide-subhead">출제 형태 설정:</p>
+        <ul class="guide-list">
+          <li>단음만 (기본값): 한 번에 한 음씩 20문제가 출제됩니다.</li>
+          <li>화음만: 장3화음과 단3화음이 4지선다 객관식으로 20문제 출제됩니다.</li>
+          <li>단음 + 화음: 단음 10문제와 화음 10문제가 무작위 순서로 섞여 총 20문제 출제됩니다.</li>
+        </ul>
+      </div>
+
+      <div class="guide-block" role="presentation">
+        <h3 class="guide-section-title">4. 문제 풀이 방법 (1번 ~ 20번)</h3>
+
+        <p class="guide-subhead">문제 듣기:</p>
+        <ul class="guide-list">
+          <li>새 문제가 나오면 피아노 소리가 자동으로 재생됩니다.</li>
+          <li>'문제 다시 듣기': 현재 출제된 단음 또는 동시 화음을 다시 들려줍니다.</li>
+          <li>'펼침화음 듣기': 화음 문제에서만 나타나며, 화음 구성음을 낮은 음부터 차례대로 펼쳐 들려줍니다.</li>
+        </ul>
+
+        <p class="guide-subhead">답안 선택 및 채점:</p>
+        <ul class="guide-list">
+          <li>단음 문제: 7개(흰 건반만) 또는 12개(검은 건반 포함)의 음 이름 버튼 중 정답을 선택합니다. 각 버튼에는 계이름(도~시)과 영문 음이름(C~B)이 함께 표기됩니다.</li>
+          <li>화음 문제: 4개의 코드 보기(예: C major, A minor) 중 정답을 선택합니다.</li>
+          <li>답안을 선택하면 중복 입력을 막기 위해 버튼이 잠시 잠기며, 정답·오답 효과음과 함께 결과가 안내된 뒤 자동으로 다음 문제로 넘어갑니다.</li>
+          <li>배점은 문항당 5점이며, 20문제를 모두 맞히면 100점 만점입니다.</li>
+        </ul>
+
+        <p class="guide-subhead">진행 현황 확인 및 중단:</p>
+        <ul class="guide-list">
+          <li>답안 버튼 아래에서 현재 문항 번호, 누적 점수, 정답 개수를 확인할 수 있습니다.</li>
+          <li>훈련 도중 설정을 바꾸고 싶으면 맨 아래의 '설정으로 돌아가기' 버튼을 누릅니다.</li>
+        </ul>
+      </div>
+
+      <div class="guide-block" role="presentation">
+        <h3 class="guide-section-title">5. 결과 확인 및 문항별 되짚어 보기 (결과 화면)</h3>
+        <p class="guide-text">20문제를 모두 마치면 결과 화면으로 이동합니다.</p>
+
+        <p class="guide-subhead">점수 요약:</p>
+        <ul class="guide-list">
+          <li>총점(100점 만점), 맞힌 문제 수, 방금 진행한 훈련 설정 요약이 상단에 표시됩니다.</li>
+        </ul>
+
+        <p class="guide-subhead">문항별 되짚어 보기:</p>
+        <ul class="guide-list">
+          <li>'전체 보기'와 '오답만 보기' 필터 버튼으로 전체 20문항 또는 틀린 문항만 골라 볼 수 있습니다.</li>
+          <li>각 문항 카드에는 문제 번호, 단음·화음 구분, 정·오답 여부, 출제 정답, 내가 선택한 답이 간결하게 정리되어 있습니다.</li>
+          <li>문항별 '다시 듣기' 버튼(화음 문항은 '펼침화음 듣기' 버튼 포함)을 눌러 헷갈렸던 소리를 바로 다시 들어보며 복습할 수 있습니다.</li>
+        </ul>
+
+        <p class="guide-subhead">다시 훈련하기:</p>
+        <ul class="guide-list">
+          <li>복습 목록 아래의 '같은 설정으로 다시 하기' 버튼을 누르면 같은 조건으로 새로운 20문제가 바로 시작됩니다.</li>
+          <li>조건을 바꾸려면 '설정 화면으로 돌아가기' 버튼을 누릅니다.</li>
+        </ul>
+      </div>
+
+      <div class="guide-block" role="presentation">
+        <h3 class="guide-section-title">6. 데스크톱 키보드 단축키</h3>
+        <p class="guide-text">컴퓨터에서 문제를 풀 때 아래 단축키를 사용할 수 있습니다.</p>
+        <ul class="guide-list">
+          <li>R: 문제 다시 듣기</li>
+          <li>A: 펼침화음 듣기 (화음 문제에서만 동작)</li>
+        </ul>
+      </div>
+
+      <div class="guide-block" role="presentation">
+        <h3 class="guide-section-title">7. 이용 시 참고 사항</h3>
+        <ul class="guide-list">
+          <li>무음 모드 확인: 스마트폰이 무음(진동) 상태이거나 기기 음량이 낮으면 소리가 들리지 않을 수 있습니다. 음량을 확인한 뒤 '문제 다시 듣기'를 눌러 주세요.</li>
+          <li>연속 재생 방지: 다시 듣기 버튼이나 복습 버튼을 빠르게 연속으로 눌러도 이전 소리가 즉시 정리되어 음이 겹치지 않습니다.</li>
+        </ul>
+      </div>
+
+      <div class="guide-actions" role="presentation">
+        <button type="button" id="btn-close-guide" class="action-btn action-btn--primary">
+          닫기
+        </button>
+      </div>
+    </div>
+
     <!-- 2. 문제 풀이 화면 (1번 ~ 20번) -->
     <div id="quiz-view" class="view-panel" role="presentation" hidden>
       <div class="quiz-top" role="presentation">
@@ -262,7 +390,15 @@
         프로그램 종료
       </button>
       <p id="shutdown-status" class="shutdown-note" role="status" aria-live="polite" aria-atomic="true" hidden></p>
-      <p class="credit-text">피아노 음원: Salamander Grand Piano (Alexander Holm, CC BY 3.0)</p>
+      <div class="footer-info" role="presentation">
+        <p class="footer-about">본 프로그램은 '솔개의 공방'에서 제작했습니다. 교육 및 학습 목적의 자유로운 사용이 가능합니다.</p>
+        <p class="footer-contact">사용상의 문의 사항이나 의견은 pluskym 네이버 메일로 연락주시면 감사하겠습니다.</p>
+        <button type="button" id="btn-copy-email" class="action-btn action-btn--subtle footer-copy-btn">
+          메일 주소 복사하기
+        </button>
+        <p id="copy-email-status" class="copy-email-note" role="status" aria-live="polite" aria-atomic="true" hidden></p>
+      </div>
+      <p class="credit-text">피아노 음원 출처: Salamander Grand Piano (Alexander Holm, CC BY 3.0)</p>
     </footer>
   </main>
 
