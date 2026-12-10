@@ -52,6 +52,7 @@
   });
 
   const VALID_MODES = ['single', 'chord', 'mixed'];
+  const C_MAJOR_SCALE_INTERVALS = Object.freeze([0, 2, 4, 5, 7, 9, 11, 12]);
 
   // 12반음 메타데이터 (화면 표기 + 보이스오버 낭독용 텍스트 분리)
   const PITCH_CLASSES = [
@@ -283,6 +284,44 @@
       mode: mode,
       totalQuestions: totalQuestions,
     };
+  }
+
+  // 설정된 음역 [minMidi, maxMidi] 내 모든 도(C, MIDI % 12 === 0) 음을 낮은 음부터 추출
+  function getReferenceNotes(rawSettings) {
+    const settings = normalizeSettings(rawSettings);
+    const minMidi = noteNameToMidi(settings.minNote);
+    const maxMidi = noteNameToMidi(settings.maxNote);
+    if (minMidi === null || maxMidi === null || minMidi > maxMidi) {
+      return [];
+    }
+
+    const notes = [];
+    for (let midi = minMidi; midi <= maxMidi; midi += 1) {
+      if (((midi % 12) + 12) % 12 === 0) {
+        notes.push(midi);
+      }
+    }
+    return notes;
+  }
+
+  // 출제 음이 속한 옥타브 기준 C 장음계 8음(도~한 옥타브 위 도) MIDI 배열 반환
+  function getScaleNotesForNote(noteInput) {
+    const midi = noteNameToMidi(noteInput);
+    if (midi === null) {
+      return [];
+    }
+
+    let baseC = Math.floor(midi / 12) * 12;
+    if (baseC < MIN_SUPPORTED_MIDI) {
+      baseC = Math.ceil(MIN_SUPPORTED_MIDI / 12) * 12;
+    }
+    if (baseC + 12 > MAX_SUPPORTED_MIDI) {
+      baseC = Math.floor((MAX_SUPPORTED_MIDI - 12) / 12) * 12;
+    }
+
+    return C_MAJOR_SCALE_INTERVALS.map(function (iv) {
+      return baseC + iv;
+    });
   }
 
   // 음역 [minMidi, maxMidi] 및 흰·검은 건반 조건에 맞는 단음 후보 목록 생성
@@ -790,6 +829,7 @@
     SELECTABLE_MAX_MIDI: SELECTABLE_MAX_MIDI,
     PITCH_CLASSES: PITCH_CLASSES,
     CHORD_QUALITIES: CHORD_QUALITIES,
+    C_MAJOR_SCALE_INTERVALS: C_MAJOR_SCALE_INTERVALS,
     noteNameToMidi: noteNameToMidi,
     midiToNoteName: midiToNoteName,
     midiToDisplayLabel: midiToDisplayLabel,
@@ -798,6 +838,8 @@
     getRangePresetById: getRangePresetById,
     getSingleNoteChoices: getSingleNoteChoices,
     getSelectableBoundaryNotes: getSelectableBoundaryNotes,
+    getReferenceNotes: getReferenceNotes,
+    getScaleNotesForNote: getScaleNotesForNote,
     normalizeSettings: normalizeSettings,
     buildSingleNotePool: buildSingleNotePool,
     buildChordCatalog: buildChordCatalog,

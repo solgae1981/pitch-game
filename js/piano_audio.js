@@ -14,6 +14,7 @@
   'use strict';
 
   const DEFAULT_BASE_PATH = './audio/piano';
+  const DEFAULT_ARPEGGIO_STEP_SEC = 0.34;
   const MIN_MIDI = 21;  // A0
   const MAX_MIDI = 108; // C8
 
@@ -476,7 +477,8 @@
    * @param {Object} [options]
    * @param {'simultaneous'|'arpeggio'} [options.mode='simultaneous'] 동시 화음 / 순차 펼침화음
    * @param {number} [options.durationSec] 음 길이(초)
-   * @param {number} [options.stepSec=0.34] 펼침화음 음 간격(초)
+   * @param {number} [options.stepSec=0.34] 펼침화음·순차 재생 음 간격(초)
+   * @param {number} [options.stepMultiplier=1] 기본 펼침화음 간격 대비 배율 (stepSec 미지정 시 적용)
    * @param {number} [options.gain=0.88] 기본 음량 계수
    * @param {boolean} [options.preserveOrder=false] 펼침화음 시 입력 순서 유지 여부 (기본은 낮은 음부터 오름차순)
    * @param {boolean} [options.interrupt=true] 이전 재생 즉시 중단 여부
@@ -549,7 +551,14 @@
     let totalDurationSec = 0;
 
     if (mode === 'arpeggio') {
-      const stepSec = typeof opts.stepSec === 'number' && opts.stepSec > 0 ? opts.stepSec : 0.34;
+      const stepMultiplier =
+        typeof opts.stepMultiplier === 'number' && opts.stepMultiplier > 0
+          ? opts.stepMultiplier
+          : 1;
+      const stepSec =
+        typeof opts.stepSec === 'number' && opts.stepSec > 0
+          ? opts.stepSec
+          : DEFAULT_ARPEGGIO_STEP_SEC * stepMultiplier;
       const eachDur = typeof opts.durationSec === 'number' && opts.durationSec > 0 ? opts.durationSec : 0.95;
 
       orderedMidis.forEach(function (midi, idx) {
@@ -697,6 +706,7 @@
 
   return {
     PIANO_SAMPLE_ENTRIES: PIANO_SAMPLE_ENTRIES,
+    DEFAULT_ARPEGGIO_STEP_SEC: DEFAULT_ARPEGGIO_STEP_SEC,
     MIN_MIDI: MIN_MIDI,
     MAX_MIDI: MAX_MIDI,
     midiToFreq: midiToFreq,

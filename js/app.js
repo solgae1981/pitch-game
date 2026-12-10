@@ -36,7 +36,10 @@
   const quizHeading = document.getElementById('quiz-heading');
   const quizProgressText = document.getElementById('quiz-progress-text');
   const progressFill = document.getElementById('progress-fill');
+  const audioControlsEl = document.getElementById('audio-controls');
   const btnReplay = document.getElementById('btn-replay');
+  const btnReference = document.getElementById('btn-reference');
+  const btnScale = document.getElementById('btn-scale');
   const btnArpeggio = document.getElementById('btn-arpeggio');
   const quizStatusEl = document.getElementById('quiz-status');
   const answerAreaEl = document.getElementById('answer-area');
@@ -59,6 +62,9 @@
   const shutdownStatusEl = document.getElementById('shutdown-status');
   const btnCopyEmail = document.getElementById('btn-copy-email');
   const copyEmailStatusEl = document.getElementById('copy-email-status');
+
+  const REFERENCE_STEP_MULTIPLIER = 2.25; // 펼침화음 기본 간격(0.34초)의 2.25배 (0.765초)
+  const SCALE_STEP_MULTIPLIER = 1.5; // 펼침화음 기본 간격(0.34초)의 1.5배 (0.51초)
 
   // 앱 상태
   const settings = {
@@ -97,15 +103,19 @@
     }
   }
 
+  function cancelAutoPlayTimer() {
+    if (autoPlayTimer !== null) {
+      window.clearTimeout(autoPlayTimer);
+      autoPlayTimer = null;
+    }
+  }
+
   function clearTimers() {
     if (advanceTimer !== null) {
       window.clearTimeout(advanceTimer);
       advanceTimer = null;
     }
-    if (autoPlayTimer !== null) {
-      window.clearTimeout(autoPlayTimer);
-      autoPlayTimer = null;
-    }
+    cancelAutoPlayTimer();
     clearFocusSchedule();
   }
 
@@ -208,9 +218,53 @@
     if (!question) {
       return;
     }
+    cancelAutoPlayTimer();
     AudioEngine.unlock();
     AudioEngine.playNotes(question.targetNotes, {
       mode: mode === 'arpeggio' ? 'arpeggio' : 'simultaneous',
+    });
+  }
+
+  // 단음 보조 기능: 설정 음역대 내 모든 도(C) 기준음을 0.765초 간격(펼침화음 2.25배)으로 순차 재생 (초점·상태 문구 비변경)
+  function playReferenceNotes() {
+    if (!currentSession || currentSession.isFinished || isTransitioning) {
+      return;
+    }
+    const question = Engine.getCurrentQuestion(currentSession);
+    if (!question || question.type !== 'single') {
+      return;
+    }
+    const refNotes = Engine.getReferenceNotes(currentSession.settings);
+    if (refNotes.length === 0) {
+      return;
+    }
+    cancelAutoPlayTimer();
+    AudioEngine.unlock();
+    AudioEngine.playNotes(refNotes, {
+      mode: 'arpeggio',
+      stepMultiplier: REFERENCE_STEP_MULTIPLIER,
+    });
+  }
+
+  // 단음 보조 기능: 출제 음이 속한 옥타브의 C 장음계 8음을 펼침화음 1.5배 간격으로 순차 재생 (초점·상태 문구 비변경)
+  function playCurrentScale() {
+    if (!currentSession || currentSession.isFinished || isTransitioning) {
+      return;
+    }
+    const question = Engine.getCurrentQuestion(currentSession);
+    if (!question || question.type !== 'single' || !question.targetNotes || question.targetNotes.length === 0) {
+      return;
+    }
+    const scaleNotes = Engine.getScaleNotesForNote(question.targetNotes[0]);
+    if (scaleNotes.length === 0) {
+      return;
+    }
+    cancelAutoPlayTimer();
+    AudioEngine.unlock();
+    AudioEngine.playNotes(scaleNotes, {
+      mode: 'arpeggio',
+      stepMultiplier: SCALE_STEP_MULTIPLIER,
+      durationSec: 0.65,
     });
   }
 
@@ -347,8 +401,18 @@
 
     progressFill.style.width = Math.round((question.index / summary.totalQuestions) * 100) + '%';
 
+    const isSingle = question.type === 'single';
+    const isChord = question.type === 'chord';
+
+    if (audioControlsEl) {
+      audioControlsEl.classList.toggle('audio-controls--single', isSingle);
+    }
     btnReplay.disabled = false;
-    btnArpeggio.hidden = question.type !== 'chord';
+    btnReference.hidden = !isSingle;
+    btnReference.disabled = false;
+    btnScale.hidden = !isSingle;
+    btnScale.disabled = false;
+    btnArpeggio.hidden = !isChord;
     btnArpeggio.disabled = false;
 
     if (typeof opts.statusMessage === 'string' && opts.statusMessage.length > 0) {
@@ -397,6 +461,8 @@
 
     // 답안 및 재생 버튼 일시 잠금 (연속 터치 충돌 방지)
     btnReplay.disabled = true;
+    btnReference.disabled = true;
+    btnScale.disabled = true;
     btnArpeggio.disabled = true;
     const allButtons = Array.from(answerAreaEl.querySelectorAll('button'));
     allButtons.forEach(function (btn) {
@@ -595,12 +661,21 @@
 
     currentSession = Engine.createQuizSession(settings);
 
-    // 15문제에 필요한 피아노 샘플 미리 디코딩
+    // 15문제 및 단음 보조 듣기(기준음·스케일)에 필요한 피아노 샘플 미리 디코딩
     const allMidis = [];
+    const refMidis = Engine.getReferenceNotes(currentSession.settings);
+    refMidis.forEach(function (m) {
+      allMidis.push(m);
+    });
     currentSession.questionHistory.forEach(function (q) {
       q.targetNotes.forEach(function (m) {
         allMidis.push(m);
       });
+      if (q.type === 'single' && q.targetNotes.length > 0) {
+        Engine.getScaleNotesForNote(q.targetNotes[0]).forEach(function (m) {
+          allMidis.push(m);
+        });
+      }
     });
     AudioEngine.preload(allMidis);
 
@@ -684,6 +759,18 @@
   btnReplay.addEventListener('click', function () {
     if (!isTransitioning) {
       playCurrentQuestionAudio('simultaneous');
+    }
+  });
+
+  btnReference.addEventListener('click', function () {
+    if (!isTransitioning) {
+      playReferenceNotes();
+    }
+  });
+
+  btnScale.addEventListener('click', function () {
+    if (!isTransitioning) {
+      playCurrentScale();
     }
   });
 
@@ -879,7 +966,7 @@
     });
   }
 
-  // 데스크톱 키보드 단축키 (Esc: 설명 닫기, R: 다시 듣기, A: 펼침화음 듣기)
+  // 데스크톱 키보드 단축키 (Esc: 설명 닫기, R: 다시 듣기, C: 기준음 듣기, S: 스케일 듣기, A: 펼침화음 듣기)
   document.addEventListener('keydown', function (ev) {
     if (!guideView.hidden && ev.key === 'Escape') {
       ev.preventDefault();
@@ -896,6 +983,12 @@
     if (key === 'r') {
       ev.preventDefault();
       playCurrentQuestionAudio('simultaneous');
+    } else if (key === 'c' && !btnReference.hidden) {
+      ev.preventDefault();
+      playReferenceNotes();
+    } else if (key === 's' && !btnScale.hidden) {
+      ev.preventDefault();
+      playCurrentScale();
     } else if (key === 'a' && !btnArpeggio.hidden) {
       ev.preventDefault();
       playCurrentQuestionAudio('arpeggio');
