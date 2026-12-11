@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0e1118">
+  <meta name="app-version" content="v1.4">
   <meta name="description" content="설정한 음역과 건반 조건에 따라 단음과 화음을 15문제씩 청음 훈련하는 반응형 웹앱">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -193,6 +194,9 @@
     <div id="guide-view" class="view-panel" role="presentation" hidden>
       <div class="guide-header" role="presentation">
         <h2 id="guide-heading" class="guide-title" tabindex="-1">뭔데음감 사용설명서</h2>
+        <button type="button" id="btn-solgae-apps" class="action-btn action-btn--subtle">
+          솔개의 공방 프로그램들
+        </button>
         <p class="guide-meta">기준 버전: v1.4 (2026년 12월 11일)</p>
         <p class="guide-lead">본 프로그램은 '솔개의 공방'에서 제작했습니다. 교육과 학습 목적으로 자유로운 사용이 가능합니다.</p>
       </div>
@@ -392,6 +396,11 @@
           설정 화면으로 돌아가기
         </button>
       </div>
+    </div>
+
+    <!-- 4. 솔개의 공방 프로그램들 (#apps) -->
+    <div id="apps-view" class="view-panel" role="presentation" hidden>
+      <div id="solgae-apps-container" role="presentation"></div>
     </div>
 
     <footer class="app-footer">
