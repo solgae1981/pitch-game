@@ -21,6 +21,7 @@
   const resultView = document.getElementById('result-view');
   const appsView = document.getElementById('apps-view');
   const solgaeAppsContainer = document.getElementById('solgae-apps-container');
+  const appFooter = document.querySelector('.app-footer');
 
   const btnOpenGuide = document.getElementById('btn-open-guide');
   const btnSolgaeApps = document.getElementById('btn-solgae-apps');
@@ -139,7 +140,7 @@
     btnStartGame.disabled = !check.valid;
   }
 
-  const SOLGAE_APPS_SCRIPT_URL = 'https://solgae1981.github.io/solgae-apps/showcase.js';
+  const SOLGAE_APPS_SCRIPT_URL = 'https://solgae1981.github.io/solgae-apps/showcase.js?v=1.1.0';
   let solgaeAppsScriptPromise = null;
   let appsReturnView = 'setup';
 
@@ -197,6 +198,9 @@
     resultView.hidden = viewName !== 'result';
     if (appsView) {
       appsView.hidden = viewName !== 'apps';
+    }
+    if (appFooter) {
+      appFooter.hidden = viewName === 'apps';
     }
     if (typeof window.scrollTo === 'function') {
       window.scrollTo(0, 0);
