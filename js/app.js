@@ -24,6 +24,8 @@
   const appFooter = document.querySelector('.app-footer');
 
   const btnOpenGuide = document.getElementById('btn-open-guide');
+  const btnToggleSettings = document.getElementById('btn-toggle-settings');
+  const settingsPanel = document.getElementById('settings-panel');
   const btnSolgaeApps = document.getElementById('btn-solgae-apps');
   const guideHeading = document.getElementById('guide-heading');
   const btnCloseGuideTop = document.getElementById('btn-close-guide-top');
@@ -81,6 +83,7 @@
   };
 
   let currentSession = null;
+  let isSettingsPanelOpen = false;
   let isTransitioning = false;
   let advanceTimer = null;
   let autoPlayTimer = null;
@@ -132,9 +135,27 @@
     });
   }
 
+  function updateSettingsSummaryText() {
+    const baseSummary = Engine.describeSettings(settings);
+    settingsSummaryEl.textContent = isSettingsPanelOpen
+      ? baseSummary
+      : baseSummary + '. 문제 설정을 변경하려면 [문제 설정하기] 버튼을 눌러주세요.';
+  }
+
+  function setSettingsPanelOpen(open) {
+    isSettingsPanelOpen = Boolean(open);
+    if (settingsPanel) {
+      settingsPanel.hidden = !isSettingsPanelOpen;
+    }
+    if (btnToggleSettings) {
+      btnToggleSettings.setAttribute('aria-expanded', isSettingsPanelOpen ? 'true' : 'false');
+    }
+    updateSettingsSummaryText();
+  }
+
   function renderSetupState() {
     syncOptionCardStyles();
-    settingsSummaryEl.textContent = Engine.describeSettings(settings);
+    updateSettingsSummaryText();
     btnStartGame.textContent = '게임 시작 (' + settings.totalQuestions + '문제)';
     const check = Engine.validateSettings(settings);
     btnStartGame.disabled = !check.valid;
@@ -277,7 +298,7 @@
       focusAfterViewSwitch(btnSolgaeApps || guideHeading);
     } else {
       switchView('setup');
-      focusAfterViewSwitch(btnOpenGuide || setupHeading);
+      focusAfterViewSwitch(btnOpenGuide || btnToggleSettings || setupHeading);
     }
   }
 
@@ -832,9 +853,10 @@
     renderedAnswerLayout = null;
     answerAreaEl.innerHTML = '';
 
+    setSettingsPanelOpen(false);
     switchView('setup');
     renderSetupState();
-    focusAfterViewSwitch(setupHeading);
+    focusAfterViewSwitch(btnToggleSettings || btnOpenGuide || setupHeading);
   }
 
   // 이벤트 연결: 라디오 옵션 카드 클릭 위임 (보이스오버 중복 낭독 방지 + 마우스/터치 편의)
@@ -885,8 +907,13 @@
     });
   });
 
-  // 이벤트 연결: 사용방법 및 앱 소개 / 게임 시작 / 재생 / 종료 / 재시작
+  // 이벤트 연결: 사용방법 및 앱 소개 / 문제 설정 접힘·펼침 / 게임 시작 / 재생 / 종료 / 재시작
   btnOpenGuide.addEventListener('click', openGuide);
+  if (btnToggleSettings) {
+    btnToggleSettings.addEventListener('click', function () {
+      setSettingsPanelOpen(!isSettingsPanelOpen);
+    });
+  }
   if (btnCloseGuideTop) {
     btnCloseGuideTop.addEventListener('click', closeGuide);
   }
@@ -1162,6 +1189,7 @@
   });
 
   // 초기화
+  setSettingsPanelOpen(false);
   renderSetupState();
   initLocalServerBridge();
   syncAppsRouteFromHash(false);
