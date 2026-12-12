@@ -194,6 +194,9 @@
     <div id="guide-view" class="view-panel" role="presentation" hidden>
       <div class="guide-header" role="presentation">
         <h2 id="guide-heading" class="guide-title" tabindex="-1">뭔데음감 사용설명서</h2>
+        <button type="button" id="btn-close-guide-top" class="action-btn action-btn--primary">
+          닫기
+        </button>
         <button type="button" id="btn-solgae-apps" class="action-btn action-btn--subtle">
           솔개의 공방 프로그램들
         </button>
@@ -250,7 +253,7 @@
         <ul class="guide-list">
           <li>새 문제가 나오면 피아노 소리가 자동으로 재생됩니다.</li>
           <li>'문제 다시 듣기': 현재 출제된 단음 또는 동시 화음을 다시 들려줍니다.</li>
-          <li>'기준음 듣기': 단음 문제에서만 나타나며, 선택한 음역대 안에 포함된 모든 도(C) 음을 낮은 음부터 차례대로 들려줍니다.</li>
+          <li>'기준음 듣기': 단음 문제에서만 나타나며, 출제된 음의 바로 아래 도(C) 음을 들려줍니다. 출제된 음이 도(C)인 경우에는 해당 도 음을 그대로 들려줍니다.</li>
           <li>'스케일 듣기': 단음 문제에서만 나타나며, 출제된 음이 속한 옥타브의 C 장음계 8음(도, 레, 미, 파, 솔, 라, 시, 윗 도)을 건반 범위 설정과 관계없이 차례대로 들려줍니다.</li>
           <li>'펼침화음 듣기': 화음 문제에서만 나타나며, 화음 구성음을 낮은 음부터 차례대로 펼쳐 들려줍니다.</li>
         </ul>
@@ -422,7 +425,7 @@
   </main>
 
   <script src="./js/piano_audio.js"></script>
-  <script src="./js/quiz_engine.js"></script>
-  <script src="./js/app.js?v=1.4c"></script>
+  <script src="./js/quiz_engine.js?v=1.4d"></script>
+  <script src="./js/app.js?v=1.4d"></script>
 </body>
 </html>

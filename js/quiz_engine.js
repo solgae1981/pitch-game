@@ -304,6 +304,21 @@
     return notes;
   }
 
+  // 출제 음이 속한 옥타브의 기준음 도(C) MIDI 번호 반환
+  // (출제 음이 도이면 해당 음 그대로, 그 외에는 바로 아래 도를 반환)
+  function getReferenceNoteForNote(noteInput) {
+    const midi = noteNameToMidi(noteInput);
+    if (midi === null) {
+      return null;
+    }
+
+    let baseC = Math.floor(midi / 12) * 12;
+    if (baseC < MIN_SUPPORTED_MIDI) {
+      baseC = Math.ceil(MIN_SUPPORTED_MIDI / 12) * 12;
+    }
+    return baseC;
+  }
+
   // 출제 음이 속한 옥타브 기준 C 장음계 8음(도~한 옥타브 위 도) MIDI 배열 반환
   function getScaleNotesForNote(noteInput) {
     const midi = noteNameToMidi(noteInput);
@@ -839,6 +854,7 @@
     getSingleNoteChoices: getSingleNoteChoices,
     getSelectableBoundaryNotes: getSelectableBoundaryNotes,
     getReferenceNotes: getReferenceNotes,
+    getReferenceNoteForNote: getReferenceNoteForNote,
     getScaleNotesForNote: getScaleNotesForNote,
     normalizeSettings: normalizeSettings,
     buildSingleNotePool: buildSingleNotePool,

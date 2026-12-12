@@ -26,6 +26,7 @@
   const btnOpenGuide = document.getElementById('btn-open-guide');
   const btnSolgaeApps = document.getElementById('btn-solgae-apps');
   const guideHeading = document.getElementById('guide-heading');
+  const btnCloseGuideTop = document.getElementById('btn-close-guide-top');
   const btnCloseGuide = document.getElementById('btn-close-guide');
   const setupHeading = document.getElementById('setup-heading');
 
@@ -67,7 +68,6 @@
   const btnCopyEmail = document.getElementById('btn-copy-email');
   const copyEmailStatusEl = document.getElementById('copy-email-status');
 
-  const REFERENCE_STEP_MULTIPLIER = 2.25; // 펼침화음 기본 간격(0.34초)의 2.25배 (0.765초)
   const SCALE_STEP_MULTIPLIER = 1.5; // 펼침화음 기본 간격(0.34초)의 1.5배 (0.51초)
 
   // 앱 상태
@@ -360,24 +360,23 @@
     });
   }
 
-  // 단음 보조 기능: 설정 음역대 내 모든 도(C) 기준음을 0.765초 간격(펼침화음 2.25배)으로 순차 재생 (초점·상태 문구 비변경)
-  function playReferenceNotes() {
+  // 단음 보조 기능: 출제 음의 바로 아래 도(C) 기준음 1음을 재생 (출제 음이 도이면 해당 음 재생, 초점·상태 문구 비변경)
+  function playReferenceNote() {
     if (!currentSession || currentSession.isFinished || isTransitioning) {
       return;
     }
     const question = Engine.getCurrentQuestion(currentSession);
-    if (!question || question.type !== 'single') {
+    if (!question || question.type !== 'single' || !question.targetNotes || question.targetNotes.length === 0) {
       return;
     }
-    const refNotes = Engine.getReferenceNotes(currentSession.settings);
-    if (refNotes.length === 0) {
+    const refMidi = Engine.getReferenceNoteForNote(question.targetNotes[0]);
+    if (refMidi === null) {
       return;
     }
     cancelAutoPlayTimer();
     AudioEngine.unlock();
-    AudioEngine.playNotes(refNotes, {
-      mode: 'arpeggio',
-      stepMultiplier: REFERENCE_STEP_MULTIPLIER,
+    AudioEngine.playNotes([refMidi], {
+      mode: 'simultaneous',
     });
   }
 
@@ -798,15 +797,15 @@
 
     // 15문제 및 단음 보조 듣기(기준음·스케일)에 필요한 피아노 샘플 미리 디코딩
     const allMidis = [];
-    const refMidis = Engine.getReferenceNotes(currentSession.settings);
-    refMidis.forEach(function (m) {
-      allMidis.push(m);
-    });
     currentSession.questionHistory.forEach(function (q) {
       q.targetNotes.forEach(function (m) {
         allMidis.push(m);
       });
       if (q.type === 'single' && q.targetNotes.length > 0) {
+        const refMidi = Engine.getReferenceNoteForNote(q.targetNotes[0]);
+        if (refMidi !== null) {
+          allMidis.push(refMidi);
+        }
         Engine.getScaleNotesForNote(q.targetNotes[0]).forEach(function (m) {
           allMidis.push(m);
         });
@@ -888,6 +887,9 @@
 
   // 이벤트 연결: 사용방법 및 앱 소개 / 게임 시작 / 재생 / 종료 / 재시작
   btnOpenGuide.addEventListener('click', openGuide);
+  if (btnCloseGuideTop) {
+    btnCloseGuideTop.addEventListener('click', closeGuide);
+  }
   btnCloseGuide.addEventListener('click', closeGuide);
   btnStartGame.addEventListener('click', startGame);
 
@@ -899,7 +901,7 @@
 
   btnReference.addEventListener('click', function () {
     if (!isTransitioning) {
-      playReferenceNotes();
+      playReferenceNote();
     }
   });
 
@@ -1125,7 +1127,7 @@
       playCurrentQuestionAudio('simultaneous');
     } else if (key === 'c' && !btnReference.hidden) {
       ev.preventDefault();
-      playReferenceNotes();
+      playReferenceNote();
     } else if (key === 's' && !btnScale.hidden) {
       ev.preventDefault();
       playCurrentScale();
