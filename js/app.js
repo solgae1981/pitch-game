@@ -55,6 +55,7 @@
   const resultDetailText = document.getElementById('result-detail-text');
   const resultSettingsText = document.getElementById('result-settings-text');
   const btnRetrySameTop = document.getElementById('btn-retry-same-top');
+  const btnBackSetupTop = document.getElementById('btn-back-setup-top');
   const btnRetrySame = document.getElementById('btn-retry-same');
   const btnBackSetup = document.getElementById('btn-back-setup');
 
@@ -1258,6 +1259,9 @@
   btnQuitQuiz.addEventListener('click', returnToSetup);
   if (btnRetrySameTop) {
     btnRetrySameTop.addEventListener('click', startGame);
+  }
+  if (btnBackSetupTop) {
+    btnBackSetupTop.addEventListener('click', returnToSetup);
   }
   btnRetrySame.addEventListener('click', startGame);
   btnBackSetup.addEventListener('click', returnToSetup);
