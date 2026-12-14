@@ -2,7 +2,7 @@
  * 뭔데음감 UI 컨트롤러 (app.js)
  * - 설정 화면, 1~15번 문제 풀이 게임 루프, 15문항 복습 리스트 및 문항별 소리 다시 듣기
  * - 로컬 서버 실행 시 하트비트·닫힘 감지·수동 프로그램 종료 연동 (정적 웹 호스팅에서는 자동 비활성)
- * - macOS/iOS 보이스오버 접근성 규칙 준수 (라디오 카드 클릭 위임, hidden 연동, live 상태 안내)
+ * - macOS/iOS 보이스오버 접근성 규칙 준수 (바딩이 콤보상자 규격, hidden 연동, live 상태 안내)
  */
 (function () {
   'use strict';
@@ -24,20 +24,17 @@
   const appFooter = document.querySelector('.app-footer');
 
   const btnOpenGuide = document.getElementById('btn-open-guide');
-  const btnToggleSettings = document.getElementById('btn-toggle-settings');
-  const settingsPanel = document.getElementById('settings-panel');
+  const rangePickerTrigger = document.getElementById('range-picker-trigger');
+  const rangePickerPanel = document.getElementById('range-picker-panel');
+  const keyPickerTrigger = document.getElementById('key-picker-trigger');
+  const keyPickerPanel = document.getElementById('key-picker-panel');
+  const modePickerTrigger = document.getElementById('mode-picker-trigger');
+  const modePickerPanel = document.getElementById('mode-picker-panel');
   const btnSolgaeApps = document.getElementById('btn-solgae-apps');
   const guideHeading = document.getElementById('guide-heading');
   const btnCloseGuideTop = document.getElementById('btn-close-guide-top');
   const btnCloseGuide = document.getElementById('btn-close-guide');
-  const setupHeading = document.getElementById('setup-heading');
 
-  const radioCards = Array.from(document.querySelectorAll('.option-card[data-radio-card]'));
-  const rangeRadios = Array.from(document.querySelectorAll('input[name="rangePreset"]'));
-  const keyRadios = Array.from(document.querySelectorAll('input[name="keyRange"]'));
-  const modeRadios = Array.from(document.querySelectorAll('input[name="quizMode"]'));
-
-  const settingsSummaryEl = document.getElementById('settings-summary');
   const btnStartGame = document.getElementById('btn-start-game');
 
   const quizHeading = document.getElementById('quiz-heading');
@@ -71,7 +68,7 @@
   const copyEmailStatusEl = document.getElementById('copy-email-status');
 
   const SCALE_STEP_MULTIPLIER = 1.5; // 펼침화음 기본 간격(0.34초)의 1.5배 (0.51초)
-  const MOBILE_REPLAY_DELAY_MS = 3000; // 스마트폰 보이스오버 버튼 낭독과 음 겹침 방지를 위한 재생 지연(3초)
+  const AUDIO_BUTTON_DELAY_MS = 2500; // 모든 기기 공통: 음 재생 버튼 클릭 시 2.5초 지연 후 재생
 
   // 앱 상태
   const settings = {
@@ -84,11 +81,12 @@
   };
 
   let currentSession = null;
-  let isSettingsPanelOpen = false;
   let isTransitioning = false;
+  let isAnswerInputLocked = false;
   let advanceTimer = null;
   let autoPlayTimer = null;
   let reviewPlayTimer = null;
+  let preloadTimer = null;
   let focusTimer = null;
   let focusRafId = null;
   let renderedAnswerLayout = null;
@@ -126,6 +124,13 @@
     }
   }
 
+  function cancelBackgroundPreload() {
+    if (preloadTimer !== null) {
+      window.clearTimeout(preloadTimer);
+      preloadTimer = null;
+    }
+  }
+
   function clearTimers() {
     if (advanceTimer !== null) {
       window.clearTimeout(advanceTimer);
@@ -136,73 +141,207 @@
     clearFocusSchedule();
   }
 
-  function isSmartphoneEnvironment() {
-    const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
-    if (/iPhone|iPod/i.test(ua)) {
-      return true;
-    }
-    if (/Android/i.test(ua) && /Mobile/i.test(ua)) {
-      return true;
-    }
-    if (/Windows Phone|IEMobile|Opera Mini/i.test(ua)) {
-      return true;
-    }
-    // iPhone 등에서 '데스크톱 웹사이트 요청'이나 UA 축소가 적용된 경우 보조 판별
-    const hasCoarsePointer =
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(pointer: coarse)').matches;
-    const hasTouch =
-      typeof navigator !== 'undefined' &&
-      typeof navigator.maxTouchPoints === 'number' &&
-      navigator.maxTouchPoints > 0;
-    const shortSide =
-      window.screen &&
-      typeof window.screen.width === 'number' &&
-      typeof window.screen.height === 'number' &&
-      window.screen.width > 0 &&
-      window.screen.height > 0
-        ? Math.min(window.screen.width, window.screen.height)
-        : window.innerWidth;
-    if ((hasCoarsePointer || hasTouch) && shortSide > 0 && shortSide <= 500) {
-      return true;
-    }
-    return false;
-  }
+  // 바딩이 콤보상자(createDisclosurePicker) 규격: 펼침 버튼 + 인라인 선택지 버튼 패널
+  const disclosurePickers = [];
 
-  function getReplayDelayMs() {
-    return isSmartphoneEnvironment() ? MOBILE_REPLAY_DELAY_MS : 0;
-  }
-
-  function syncOptionCardStyles() {
-    radioCards.forEach(function (card) {
-      const input = card.querySelector('input[type="radio"]');
-      if (input) {
-        card.classList.toggle('is-selected', Boolean(input.checked));
+  function closeAllPickers(exceptPicker, shouldFocus) {
+    disclosurePickers.forEach(function (picker) {
+      if (picker && picker !== exceptPicker && picker.isOpen()) {
+        picker.setOpen(false, Boolean(shouldFocus));
       }
     });
   }
 
-  function updateSettingsSummaryText() {
-    const baseSummary = Engine.describeSettings(settings);
-    settingsSummaryEl.textContent = isSettingsPanelOpen
-      ? baseSummary
-      : baseSummary + '. 문제 설정을 변경하려면 [문제 설정하기] 버튼을 눌러주세요.';
+  function createDisclosurePicker(config) {
+    const trigger = config.trigger;
+    const panel = config.panel;
+    const onSelect = config.onSelect;
+    if (!trigger || !panel) {
+      return null;
+    }
+
+    const prefixLabel = String(config.prefixLabel || '');
+    let options = Array.from(panel.querySelectorAll('.picker-option'));
+    let currentValue = String(config.initialValue || '');
+    let isDisabled = Boolean(trigger.disabled);
+
+    function findOption(val) {
+      return (
+        options.find(function (btn) {
+          return btn.getAttribute('data-value') === String(val);
+        }) ||
+        options[0] ||
+        null
+      );
+    }
+
+    function updateTriggerText(matched) {
+      const shortLabel = matched
+        ? matched.getAttribute('data-short-label') || matched.textContent.trim()
+        : '';
+      trigger.textContent = shortLabel ? prefixLabel + ': ' + shortLabel : prefixLabel;
+    }
+
+    function setValue(val) {
+      const matched = findOption(val);
+      if (!matched) {
+        currentValue = '';
+        updateTriggerText(null);
+        return;
+      }
+      currentValue = String(matched.getAttribute('data-value') || '');
+      updateTriggerText(matched);
+      options.forEach(function (btn) {
+        const selected = btn === matched;
+        btn.classList.toggle('is-selected', selected);
+        btn.setAttribute('aria-pressed', selected ? 'true' : 'false');
+      });
+    }
+
+    function isOpen() {
+      return !panel.hidden;
+    }
+
+    function setOpen(open, shouldFocus) {
+      const willOpen = Boolean(open) && !isDisabled && options.length > 0;
+      if (willOpen) {
+        closeAllPickers(api, false);
+      }
+      panel.hidden = !willOpen;
+      trigger.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+      if (willOpen && shouldFocus) {
+        const activeBtn = findOption(currentValue);
+        if (activeBtn) {
+          activeBtn.focus();
+          if (typeof activeBtn.scrollIntoView === 'function') {
+            activeBtn.scrollIntoView({ block: 'nearest' });
+          }
+        }
+      } else if (!willOpen && shouldFocus) {
+        trigger.focus();
+      }
+    }
+
+    options.forEach(function (btn) {
+      btn.disabled = isDisabled;
+      btn.addEventListener('click', function () {
+        const nextVal = String(btn.getAttribute('data-value') || '');
+        const shortLabel = btn.getAttribute('data-short-label') || btn.textContent.trim();
+        setValue(nextVal);
+        setOpen(false, true);
+        if (typeof onSelect === 'function') {
+          onSelect(nextVal, shortLabel);
+        }
+      });
+    });
+
+    trigger.addEventListener('click', function () {
+      setOpen(!isOpen(), true);
+    });
+
+    trigger.addEventListener('keydown', function (ev) {
+      if (ev.key === 'ArrowDown' && !isOpen()) {
+        ev.preventDefault();
+        setOpen(true, true);
+      } else if (ev.key === 'Escape' && isOpen()) {
+        ev.preventDefault();
+        setOpen(false, true);
+      }
+    });
+
+    panel.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape') {
+        ev.preventDefault();
+        setOpen(false, true);
+        return;
+      }
+      if (options.length === 0) {
+        return;
+      }
+      const idx = options.indexOf(document.activeElement);
+      if (idx === -1) {
+        return;
+      }
+      if (ev.key === 'ArrowDown') {
+        ev.preventDefault();
+        options[(idx + 1) % options.length].focus();
+      } else if (ev.key === 'ArrowUp') {
+        ev.preventDefault();
+        options[(idx - 1 + options.length) % options.length].focus();
+      } else if (ev.key === 'Home') {
+        ev.preventDefault();
+        options[0].focus();
+      } else if (ev.key === 'End') {
+        ev.preventDefault();
+        options[options.length - 1].focus();
+      }
+    });
+
+    const api = {
+      getValue: function () {
+        return currentValue;
+      },
+      setValue: setValue,
+      isOpen: isOpen,
+      setOpen: setOpen,
+      contains: function (node) {
+        return trigger.contains(node) || panel.contains(node);
+      },
+    };
+
+    setValue(currentValue);
+    disclosurePickers.push(api);
+    return api;
   }
 
-  function setSettingsPanelOpen(open) {
-    isSettingsPanelOpen = Boolean(open);
-    if (settingsPanel) {
-      settingsPanel.hidden = !isSettingsPanelOpen;
-    }
-    if (btnToggleSettings) {
-      btnToggleSettings.setAttribute('aria-expanded', isSettingsPanelOpen ? 'true' : 'false');
-    }
-    updateSettingsSummaryText();
-  }
+  const rangePicker = createDisclosurePicker({
+    trigger: rangePickerTrigger,
+    panel: rangePickerPanel,
+    prefixLabel: '음역대',
+    initialValue: settings.rangePresetId,
+    onSelect: function (val) {
+      const preset = Engine.getRangePresetById(val);
+      if (preset) {
+        settings.rangePresetId = preset.id;
+        settings.minNote = preset.minNote;
+        settings.maxNote = preset.maxNote;
+      }
+      renderSetupState();
+    },
+  });
+
+  const keyPicker = createDisclosurePicker({
+    trigger: keyPickerTrigger,
+    panel: keyPickerPanel,
+    prefixLabel: '건반 범위',
+    initialValue: settings.includeAccidentals ? 'all' : 'white',
+    onSelect: function (val) {
+      settings.includeAccidentals = val === 'all';
+      renderSetupState();
+    },
+  });
+
+  const modePicker = createDisclosurePicker({
+    trigger: modePickerTrigger,
+    panel: modePickerPanel,
+    prefixLabel: '문제 방식',
+    initialValue: settings.mode,
+    onSelect: function (val) {
+      settings.mode = val;
+      renderSetupState();
+    },
+  });
 
   function renderSetupState() {
-    syncOptionCardStyles();
-    updateSettingsSummaryText();
+    if (rangePicker && settings.rangePresetId) {
+      rangePicker.setValue(settings.rangePresetId);
+    }
+    if (keyPicker) {
+      keyPicker.setValue(settings.includeAccidentals ? 'all' : 'white');
+    }
+    if (modePicker) {
+      modePicker.setValue(settings.mode);
+    }
     btnStartGame.textContent = '게임 시작 (' + settings.totalQuestions + '문제)';
     const check = Engine.validateSettings(settings);
     btnStartGame.disabled = !check.valid;
@@ -260,6 +399,7 @@
   }
 
   function switchView(viewName) {
+    closeAllPickers(null, false);
     setupView.hidden = viewName !== 'setup';
     guideView.hidden = viewName !== 'guide';
     quizView.hidden = viewName !== 'quiz';
@@ -285,6 +425,7 @@
     const moveFocus = opts.moveFocus !== false;
 
     clearTimers();
+    cancelBackgroundPreload();
     AudioEngine.stop();
     AudioEngine.stopSfx();
     appsReturnView = fromGuide ? 'guide' : 'setup';
@@ -345,7 +486,7 @@
       focusAfterViewSwitch(btnSolgaeApps || guideHeading);
     } else {
       switchView('setup');
-      focusAfterViewSwitch(btnOpenGuide || btnToggleSettings || setupHeading);
+      focusAfterViewSwitch(btnOpenGuide || rangePickerTrigger);
     }
   }
 
@@ -413,8 +554,23 @@
     quizStatusEl.classList.remove('is-correct', 'is-wrong');
   }
 
-  function playCurrentQuestionAudio(mode, options) {
-    if (!currentSession || currentSession.isFinished) {
+  function setAnswerButtonsInteractive(enabled) {
+    isAnswerInputLocked = !enabled;
+    const buttons = answerAreaEl.querySelectorAll('button');
+    buttons.forEach(function (btn) {
+      btn.disabled = !enabled;
+    });
+  }
+
+  function unlockAnswerInput() {
+    if (!isAnswerInputLocked || isTransitioning) {
+      return;
+    }
+    setAnswerButtonsInteractive(true);
+  }
+
+  function scheduleQuizAudioPlayback(options, playFn) {
+    if (!currentSession || currentSession.isFinished || isTransitioning) {
       return;
     }
     const question = Engine.getCurrentQuestion(currentSession);
@@ -423,7 +579,6 @@
     }
     const opts = options || {};
     const delayMs = typeof opts.delayMs === 'number' && opts.delayMs > 0 ? opts.delayMs : 0;
-    const targetMode = mode === 'arpeggio' ? 'arpeggio' : 'simultaneous';
 
     cancelAutoPlayTimer();
     AudioEngine.unlock();
@@ -445,20 +600,27 @@
         if (Engine.getCurrentQuestion(currentSession) !== question) {
           return;
         }
-        AudioEngine.playNotes(question.targetNotes, {
-          mode: targetMode,
-        });
+        unlockAnswerInput();
+        playFn(question);
       }, delayMs);
       return;
     }
 
-    AudioEngine.playNotes(question.targetNotes, {
-      mode: targetMode,
+    unlockAnswerInput();
+    playFn(question);
+  }
+
+  function playCurrentQuestionAudio(mode, options) {
+    const targetMode = mode === 'arpeggio' ? 'arpeggio' : 'simultaneous';
+    scheduleQuizAudioPlayback(options, function (question) {
+      AudioEngine.playNotes(question.targetNotes, {
+        mode: targetMode,
+      });
     });
   }
 
   // 단음 보조 기능: 출제 음의 바로 아래 도(C) 기준음 1음을 재생 (출제 음이 도이면 해당 음 재생, 초점·상태 문구 비변경)
-  function playReferenceNote() {
+  function playReferenceNote(options) {
     if (!currentSession || currentSession.isFinished || isTransitioning) {
       return;
     }
@@ -470,15 +632,15 @@
     if (refMidi === null) {
       return;
     }
-    cancelAutoPlayTimer();
-    AudioEngine.unlock();
-    AudioEngine.playNotes([refMidi], {
-      mode: 'simultaneous',
+    scheduleQuizAudioPlayback(options, function () {
+      AudioEngine.playNotes([refMidi], {
+        mode: 'simultaneous',
+      });
     });
   }
 
   // 단음 보조 기능: 출제 음이 속한 옥타브의 C 장음계 8음을 펼침화음 1.5배 간격으로 순차 재생 (초점·상태 문구 비변경)
-  function playCurrentScale() {
+  function playCurrentScale(options) {
     if (!currentSession || currentSession.isFinished || isTransitioning) {
       return;
     }
@@ -490,12 +652,12 @@
     if (scaleNotes.length === 0) {
       return;
     }
-    cancelAutoPlayTimer();
-    AudioEngine.unlock();
-    AudioEngine.playNotes(scaleNotes, {
-      mode: 'arpeggio',
-      stepMultiplier: SCALE_STEP_MULTIPLIER,
-      durationSec: 0.65,
+    scheduleQuizAudioPlayback(options, function () {
+      AudioEngine.playNotes(scaleNotes, {
+        mode: 'arpeggio',
+        stepMultiplier: SCALE_STEP_MULTIPLIER,
+        durationSec: 0.65,
+      });
     });
   }
 
@@ -613,9 +775,11 @@
     const shouldMoveFocus = Boolean(opts.moveFocus);
     const autoPlayDelayMs =
       typeof opts.autoPlayDelayMs === 'number' ? opts.autoPlayDelayMs : 220;
+    const lockAnswersUntilAudio = Boolean(opts.lockAnswersUntilAudio && shouldAutoPlay);
 
     clearTimers();
     isTransitioning = false;
+    isAnswerInputLocked = false;
 
     const question = Engine.getCurrentQuestion(currentSession);
     const summary = Engine.getSessionSummary(currentSession);
@@ -654,6 +818,9 @@
     }
 
     renderAnswerButtons(question);
+    if (lockAnswersUntilAudio) {
+      setAnswerButtonsInteractive(false);
+    }
     if (shouldMoveFocus) {
       focusAfterViewSwitch(quizStatusEl);
     }
@@ -664,10 +831,17 @@
         playCurrentQuestionAudio('simultaneous');
       }, autoPlayDelayMs);
     }
+
+    if (currentSession.currentIndex > 0) {
+      const nextQuestion = currentSession.questionHistory[currentSession.currentIndex + 1];
+      if (nextQuestion) {
+        AudioEngine.preload(collectQuestionMidis(nextQuestion, false));
+      }
+    }
   }
 
   function handleAnswerClick(answerId, clickedButton) {
-    if (!currentSession || currentSession.isFinished || isTransitioning) {
+    if (!currentSession || currentSession.isFinished || isTransitioning || isAnswerInputLocked) {
       return;
     }
 
@@ -728,7 +902,11 @@
         return;
       }
       if (result.hasNext) {
-        renderCurrentQuestion(true, { moveFocus: false, autoPlayDelayMs: 220 });
+        renderCurrentQuestion(true, {
+          moveFocus: false,
+          autoPlayDelayMs: 220,
+          lockAnswersUntilAudio: true,
+        });
       } else {
         showResultScreen();
       }
@@ -853,7 +1031,7 @@
       replayBtn.textContent = '다시 듣기';
       replayBtn.addEventListener('click', function () {
         playReviewQuestion(q, 'simultaneous', replayBtn, {
-          delayMs: getReplayDelayMs(),
+          delayMs: AUDIO_BUTTON_DELAY_MS,
         });
       });
       actions.appendChild(replayBtn);
@@ -864,7 +1042,9 @@
         arpBtn.className = 'review-play-btn';
         arpBtn.textContent = '펼침화음 듣기';
         arpBtn.addEventListener('click', function () {
-          playReviewQuestion(q, 'arpeggio', arpBtn);
+          playReviewQuestion(q, 'arpeggio', arpBtn, {
+            delayMs: AUDIO_BUTTON_DELAY_MS,
+          });
         });
         actions.appendChild(arpBtn);
       }
@@ -878,10 +1058,12 @@
 
   function showResultScreen() {
     clearTimers();
+    cancelBackgroundPreload();
     AudioEngine.stop();
     clearActiveReviewButton();
     relaxQuizStatusStyle();
     isTransitioning = false;
+    isAnswerInputLocked = false;
     reviewFilter = 'all';
 
     const summary = currentSession ? Engine.getSessionSummary(currentSession) : null;
@@ -900,6 +1082,76 @@
     focusAfterViewSwitch(resultHeading);
   }
 
+  function collectQuestionMidis(question, includeAux) {
+    const midis = [];
+    if (!question || !Array.isArray(question.targetNotes)) {
+      return midis;
+    }
+    question.targetNotes.forEach(function (m) {
+      midis.push(m);
+    });
+    if (includeAux && question.type === 'single' && question.targetNotes.length > 0) {
+      const refMidi = Engine.getReferenceNoteForNote(question.targetNotes[0]);
+      if (refMidi !== null) {
+        midis.push(refMidi);
+      }
+      Engine.getScaleNotesForNote(question.targetNotes[0]).forEach(function (m) {
+        midis.push(m);
+      });
+    }
+    return midis;
+  }
+
+  function scheduleProgressivePreload(session) {
+    cancelBackgroundPreload();
+    if (!session || !Array.isArray(session.questionHistory) || session.questionHistory.length === 0) {
+      return;
+    }
+
+    // 게임 시작 직후에는 1번 문제 출제 음만 즉시 프리로드해 초기 디코딩 부하를 최소화
+    const firstQuestion = session.questionHistory[0];
+    AudioEngine.preload(collectQuestionMidis(firstQuestion, false));
+
+    // 1번 보조 음원(기준음·스케일)과 2~15번 문항 음원은 백그라운드에서 소량씩 순차 프리로드
+    const batches = [];
+    const firstAux = collectQuestionMidis(firstQuestion, true);
+    if (firstAux.length > 0) {
+      batches.push(firstAux);
+    }
+    for (let i = 1; i < session.questionHistory.length; i += 2) {
+      const batch = collectQuestionMidis(session.questionHistory[i], true);
+      if (i + 1 < session.questionHistory.length) {
+        collectQuestionMidis(session.questionHistory[i + 1], true).forEach(function (m) {
+          batch.push(m);
+        });
+      }
+      if (batch.length > 0) {
+        batches.push(batch);
+      }
+    }
+
+    let batchIndex = 0;
+    function runNextBatch() {
+      preloadTimer = null;
+      if (!currentSession || currentSession !== session || currentSession.isFinished || quizView.hidden) {
+        return;
+      }
+      if (batchIndex >= batches.length) {
+        return;
+      }
+      const currentBatch = batches[batchIndex];
+      batchIndex += 1;
+      AudioEngine.preload(currentBatch);
+      if (batchIndex < batches.length) {
+        preloadTimer = window.setTimeout(runNextBatch, 600);
+      }
+    }
+
+    if (batches.length > 0) {
+      preloadTimer = window.setTimeout(runNextBatch, 1000);
+    }
+  }
+
   function startGame() {
     AudioEngine.unlock();
 
@@ -910,110 +1162,56 @@
     }
 
     clearTimers();
+    cancelBackgroundPreload();
     AudioEngine.stop();
     AudioEngine.stopSfx();
     clearActiveReviewButton();
 
     currentSession = Engine.createQuizSession(settings);
 
-    // 15문제 및 단음 보조 듣기(기준음·스케일)에 필요한 피아노 샘플 미리 디코딩
-    const allMidis = [];
-    currentSession.questionHistory.forEach(function (q) {
-      q.targetNotes.forEach(function (m) {
-        allMidis.push(m);
-      });
-      if (q.type === 'single' && q.targetNotes.length > 0) {
-        const refMidi = Engine.getReferenceNoteForNote(q.targetNotes[0]);
-        if (refMidi !== null) {
-          allMidis.push(refMidi);
-        }
-        Engine.getScaleNotesForNote(q.targetNotes[0]).forEach(function (m) {
-          allMidis.push(m);
-        });
-      }
-    });
-    AudioEngine.preload(allMidis);
-
     switchView('quiz');
     renderCurrentQuestion(true, {
       moveFocus: true,
       autoPlayDelayMs: 2250,
       statusMessage: '게임을 시작합니다.',
+      lockAnswersUntilAudio: true,
     });
+    scheduleProgressivePreload(currentSession);
   }
 
   function returnToSetup() {
     clearTimers();
+    cancelBackgroundPreload();
     AudioEngine.stop();
     AudioEngine.stopSfx();
     clearActiveReviewButton();
     setQuizStatus('neutral', '게임을 시작합니다.');
     isTransitioning = false;
+    isAnswerInputLocked = false;
     currentSession = null;
     renderedAnswerLayout = null;
     answerAreaEl.innerHTML = '';
 
-    setSettingsPanelOpen(false);
     switchView('setup');
     renderSetupState();
-    focusAfterViewSwitch(btnToggleSettings || btnOpenGuide || setupHeading);
+    focusAfterViewSwitch(rangePickerTrigger || btnOpenGuide);
   }
 
-  // 이벤트 연결: 라디오 옵션 카드 클릭 위임 (보이스오버 중복 낭독 방지 + 마우스/터치 편의)
-  radioCards.forEach(function (card) {
-    card.addEventListener('click', function (ev) {
-      const input = card.querySelector('input[type="radio"]');
-      if (!input || ev.target === input) {
-        return;
-      }
-      input.checked = true;
-      input.focus();
-      input.dispatchEvent(new Event('change', { bubbles: true }));
+  // 이벤트 연결: 바딩이 콤보상자 바깥 클릭 시 열려 있는 패널 닫기
+  document.addEventListener('click', function (ev) {
+    if (setupView.hidden) {
+      return;
+    }
+    const clickedInsidePicker = disclosurePickers.some(function (picker) {
+      return picker && picker.contains(ev.target);
     });
+    if (!clickedInsidePicker) {
+      closeAllPickers(null, false);
+    }
   });
 
-  rangeRadios.forEach(function (radio) {
-    radio.addEventListener('change', function () {
-      if (!radio.checked) {
-        return;
-      }
-      const preset = Engine.getRangePresetById(radio.value);
-      if (preset) {
-        settings.rangePresetId = preset.id;
-        settings.minNote = preset.minNote;
-        settings.maxNote = preset.maxNote;
-      }
-      renderSetupState();
-    });
-  });
-
-  keyRadios.forEach(function (radio) {
-    radio.addEventListener('change', function () {
-      if (!radio.checked) {
-        return;
-      }
-      settings.includeAccidentals = radio.value === 'all';
-      renderSetupState();
-    });
-  });
-
-  modeRadios.forEach(function (radio) {
-    radio.addEventListener('change', function () {
-      if (!radio.checked) {
-        return;
-      }
-      settings.mode = radio.value;
-      renderSetupState();
-    });
-  });
-
-  // 이벤트 연결: 사용방법 및 앱 소개 / 문제 설정 접힘·펼침 / 게임 시작 / 재생 / 종료 / 재시작
+  // 이벤트 연결: 사용방법 및 앱 소개 / 게임 시작 / 재생 / 종료 / 재시작
   btnOpenGuide.addEventListener('click', openGuide);
-  if (btnToggleSettings) {
-    btnToggleSettings.addEventListener('click', function () {
-      setSettingsPanelOpen(!isSettingsPanelOpen);
-    });
-  }
   if (btnCloseGuideTop) {
     btnCloseGuideTop.addEventListener('click', closeGuide);
   }
@@ -1023,26 +1221,32 @@
   btnReplay.addEventListener('click', function () {
     if (!isTransitioning) {
       playCurrentQuestionAudio('simultaneous', {
-        delayMs: getReplayDelayMs(),
+        delayMs: AUDIO_BUTTON_DELAY_MS,
       });
     }
   });
 
   btnReference.addEventListener('click', function () {
     if (!isTransitioning) {
-      playReferenceNote();
+      playReferenceNote({
+        delayMs: AUDIO_BUTTON_DELAY_MS,
+      });
     }
   });
 
   btnScale.addEventListener('click', function () {
     if (!isTransitioning) {
-      playCurrentScale();
+      playCurrentScale({
+        delayMs: AUDIO_BUTTON_DELAY_MS,
+      });
     }
   });
 
   btnArpeggio.addEventListener('click', function () {
     if (!isTransitioning) {
-      playCurrentQuestionAudio('arpeggio');
+      playCurrentQuestionAudio('arpeggio', {
+        delayMs: AUDIO_BUTTON_DELAY_MS,
+      });
     }
   });
 
@@ -1145,6 +1349,7 @@
       return;
     }
     clearTimers();
+    cancelBackgroundPreload();
     AudioEngine.stop();
     AudioEngine.stopSfx();
     localServerActive = false;
@@ -1244,6 +1449,16 @@
       closeGuide();
       return;
     }
+    if (!setupView.hidden && ev.key === 'Escape') {
+      const openPicker = disclosurePickers.find(function (picker) {
+        return picker && picker.isOpen();
+      });
+      if (openPicker) {
+        ev.preventDefault();
+        openPicker.setOpen(false, true);
+        return;
+      }
+    }
     if (quizView.hidden || isTransitioning) {
       return;
     }
@@ -1291,7 +1506,6 @@
   });
 
   // 초기화
-  setSettingsPanelOpen(false);
   renderSetupState();
   initLocalServerBridge();
   syncAppsRouteFromHash(false);

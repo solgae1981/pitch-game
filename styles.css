@@ -171,67 +171,125 @@ input:focus-visible,
   color: var(--text);
 }
 
-/* 라디오 옵션 카드 */
-.option-grid {
-  display: grid;
-  gap: 10px;
-}
-
-.option-grid--two {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.option-grid--three {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.option-card {
-  position: relative;
+/* 바딩이 콤보상자 (인라인 펼침 버튼 + 선택지 패널 규격) */
+.setup-pickers {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  gap: 4px;
-  min-height: 76px;
-  padding: 12px 14px 12px 42px;
-  border-radius: var(--radius-lg);
-  border: 1.5px solid var(--border);
-  background-color: var(--surface-alt);
-  cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
+  gap: 12px;
 }
 
-.option-card:hover {
-  background-color: var(--surface-hover);
-  border-color: var(--border-strong);
+.picker-wrap {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
-.option-card.is-selected {
-  border-color: var(--accent);
-  background-color: rgba(245, 158, 11, 0.13);
-}
-
-.option-card input[type="radio"] {
-  position: absolute;
-  left: 14px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 18px;
-  height: 18px;
-  margin: 0;
-  accent-color: var(--accent);
-  cursor: pointer;
-}
-
-.option-title {
-  font-size: 0.96rem;
+.picker-trigger {
+  width: 100%;
+  min-height: 54px;
+  padding: 13px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.98rem;
   font-weight: 700;
   color: var(--text);
+  background-color: var(--surface-alt);
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  text-align: left;
+  cursor: pointer;
+  word-break: keep-all;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
-.option-desc {
-  font-size: 0.82rem;
-  color: var(--text-muted);
+.picker-trigger::after {
+  content: "";
+  display: inline-block;
+  width: 0;
+  height: 0;
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-top: 6px solid currentColor;
+  flex-shrink: 0;
+  transition: transform 0.16s ease;
+}
+
+.picker-trigger:hover:not(:disabled) {
+  background-color: var(--surface-hover);
+  border-color: var(--accent);
+}
+
+.picker-trigger[aria-expanded="true"] {
+  background-color: rgba(245, 158, 11, 0.14);
+  border-color: var(--accent);
+  color: var(--accent-strong);
+}
+
+.picker-trigger[aria-expanded="true"]::after {
+  transform: rotate(180deg);
+}
+
+.picker-panel {
+  position: static;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  padding: 8px;
+  background-color: rgba(14, 17, 24, 0.58);
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--radius-md);
+}
+
+.picker-option {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 14px;
+  font-size: 0.94rem;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--text);
+  background-color: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-left: 4px solid transparent;
+  border-radius: 10px;
+  text-align: left;
+  white-space: normal;
+  word-break: keep-all;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.picker-option:hover:not(:disabled) {
+  background-color: var(--surface-hover);
+  border-color: var(--border-strong);
+  border-left-color: var(--text-muted);
+}
+
+.picker-option:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.picker-option.is-selected {
+  background-color: rgba(245, 158, 11, 0.16);
+  color: var(--accent-strong);
+  font-weight: 700;
+  border-color: rgba(245, 158, 11, 0.55);
+  border-left-color: var(--accent);
+}
+
+.picker-option.is-selected:hover:not(:disabled) {
+  background-color: rgba(245, 158, 11, 0.22);
+  border-color: var(--accent);
+  border-left-color: var(--accent);
+  color: var(--accent-strong);
 }
 
 /* 시작 영역 */
@@ -723,44 +781,11 @@ input:focus-visible,
   color: #dbeafe;
 }
 
-/* 설정 화면 상단 액션 및 접히는 설정 영역 */
+/* 설정 화면 상단 액션 */
 .setup-top-actions {
   display: flex;
   flex-direction: column;
   gap: 10px;
-}
-
-.setup-toggle-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-}
-
-.setup-toggle-btn[aria-expanded="true"] {
-  border-color: var(--accent);
-  background-color: rgba(245, 158, 11, 0.13);
-}
-
-.setup-toggle-chevron {
-  display: inline-block;
-  font-size: 0.95rem;
-  line-height: 1;
-  transition: transform 0.16s ease;
-}
-
-.setup-toggle-btn[aria-expanded="true"] .setup-toggle-chevron {
-  transform: rotate(180deg);
-}
-
-.settings-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  padding: 16px;
-  border-radius: var(--radius-lg);
-  background-color: rgba(14, 17, 24, 0.45);
-  border: 1px solid var(--border);
 }
 
 .guide-header {
@@ -923,17 +948,14 @@ input:focus-visible,
     gap: 18px;
   }
 
-  .settings-panel {
-    padding: 14px 12px;
-    gap: 16px;
+  .picker-trigger {
+    padding: 12px 14px;
+    font-size: 0.95rem;
   }
 
-  .option-grid--three {
-    grid-template-columns: 1fr;
-  }
-
-  .option-grid--two {
-    grid-template-columns: 1fr;
+  .picker-option {
+    padding: 10px 12px;
+    font-size: 0.92rem;
   }
 
   .note-grid,

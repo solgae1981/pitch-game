@@ -13,7 +13,7 @@
   <title>뭔데음감 - 청음 훈련 웹앱</title>
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./styles.css?v=1.4e">
+  <link rel="stylesheet" href="./styles.css?v=1.4h">
 </head>
 <body>
   <main class="app">
@@ -66,136 +66,103 @@
         <button type="button" id="btn-open-guide" class="action-btn action-btn--secondary">
           사용방법 및 앱 소개
         </button>
-        <button
-          type="button"
-          id="btn-toggle-settings"
-          class="action-btn action-btn--secondary setup-toggle-btn"
-          aria-expanded="false"
-          aria-controls="settings-panel"
-        >
-          <span class="setup-toggle-label">문제 설정하기</span>
-          <span class="setup-toggle-chevron" aria-hidden="true">▾</span>
-        </button>
       </div>
 
-      <div id="settings-panel" class="settings-panel" role="presentation" hidden>
-        <div class="setting-block" role="presentation">
-          <h2 id="setup-heading" class="block-heading" tabindex="-1">음역대 설정</h2>
-          <div class="option-grid option-grid--three" role="presentation">
-            <div class="option-card is-selected" data-radio-card="range-guitar" role="presentation">
-              <input
-                type="radio"
-                id="range-guitar"
-                name="rangePreset"
-                value="guitar"
-                aria-label="통기타 음역대, E2부터 E5까지"
-                checked
-              >
-              <span class="option-title" aria-hidden="true">통기타 음역대</span>
-              <span class="option-desc" aria-hidden="true">E2 ~ E5 · 중저음~중고음</span>
-            </div>
-
-            <div class="option-card" data-radio-card="range-violin" role="presentation">
-              <input
-                type="radio"
-                id="range-violin"
-                name="rangePreset"
-                value="violin"
-                aria-label="바이올린 음역대, G3부터 E6까지"
-              >
-              <span class="option-title" aria-hidden="true">바이올린 음역대</span>
-              <span class="option-desc" aria-hidden="true">G3 ~ E6 · 중음~고음</span>
-            </div>
-
-            <div class="option-card" data-radio-card="range-piano" role="presentation">
-              <input
-                type="radio"
-                id="range-piano"
-                name="rangePreset"
-                value="piano"
-                aria-label="피아노 음역대, C2부터 C7까지, 실용 5옥타브"
-              >
-              <span class="option-title" aria-hidden="true">피아노 음역대</span>
-              <span class="option-desc" aria-hidden="true">C2 ~ C7 · 실용 5옥타브</span>
-            </div>
+      <div class="setup-pickers" role="presentation">
+        <div class="picker-wrap" role="presentation">
+          <button
+            type="button"
+            id="range-picker-trigger"
+            class="picker-trigger"
+            aria-expanded="false"
+            aria-controls="range-picker-panel"
+          >음역대: 통기타 음역대 (E2 ~ E5)</button>
+          <div id="range-picker-panel" class="picker-panel" role="presentation" hidden>
+            <button
+              type="button"
+              class="picker-option is-selected"
+              data-value="guitar"
+              data-short-label="통기타 음역대 (E2 ~ E5)"
+              aria-pressed="true"
+            >통기타 음역대 · E2 ~ E5 (중저음~중고음)</button>
+            <button
+              type="button"
+              class="picker-option"
+              data-value="violin"
+              data-short-label="바이올린 음역대 (G3 ~ E6)"
+              aria-pressed="false"
+            >바이올린 음역대 · G3 ~ E6 (중음~고음)</button>
+            <button
+              type="button"
+              class="picker-option"
+              data-value="piano"
+              data-short-label="피아노 음역대 (C2 ~ C7)"
+              aria-pressed="false"
+            >피아노 음역대 · C2 ~ C7 (실용 5옥타브)</button>
           </div>
         </div>
 
-        <div class="setting-block" role="presentation">
-          <h2 class="block-heading">건반 범위 설정</h2>
-          <div class="option-grid option-grid--two" role="presentation">
-            <div class="option-card is-selected" data-radio-card="key-white" role="presentation">
-              <input
-                type="radio"
-                id="key-white"
-                name="keyRange"
-                value="white"
-                aria-label="흰 건반만, 자연음 7개"
-                checked
-              >
-              <span class="option-title" aria-hidden="true">흰 건반만</span>
-              <span class="option-desc" aria-hidden="true">자연음 7개 (도~시)</span>
-            </div>
-
-            <div class="option-card" data-radio-card="key-all" role="presentation">
-              <input
-                type="radio"
-                id="key-all"
-                name="keyRange"
-                value="all"
-                aria-label="검은 건반 포함, 반음 포함 12개"
-              >
-              <span class="option-title" aria-hidden="true">검은 건반 포함</span>
-              <span class="option-desc" aria-hidden="true">임시표 포함 12음</span>
-            </div>
+        <div class="picker-wrap" role="presentation">
+          <button
+            type="button"
+            id="key-picker-trigger"
+            class="picker-trigger"
+            aria-expanded="false"
+            aria-controls="key-picker-panel"
+          >건반 범위: 흰 건반만 (7음)</button>
+          <div id="key-picker-panel" class="picker-panel" role="presentation" hidden>
+            <button
+              type="button"
+              class="picker-option is-selected"
+              data-value="white"
+              data-short-label="흰 건반만 (7음)"
+              aria-pressed="true"
+            >흰 건반만 · 자연음 7개 (도~시)</button>
+            <button
+              type="button"
+              class="picker-option"
+              data-value="all"
+              data-short-label="검은 건반 포함 (12음)"
+              aria-pressed="false"
+            >검은 건반 포함 · 임시표 포함 12음</button>
           </div>
         </div>
 
-        <div class="setting-block" role="presentation">
-          <h2 class="block-heading">출제 형태 설정</h2>
-          <div class="option-grid option-grid--three" role="presentation">
-            <div class="option-card is-selected" data-radio-card="mode-single" role="presentation">
-              <input
-                type="radio"
-                id="mode-single"
-                name="quizMode"
-                value="single"
-                aria-label="단음만, 한 번에 한 음 출제"
-                checked
-              >
-              <span class="option-title" aria-hidden="true">단음만</span>
-              <span class="option-desc" aria-hidden="true">음 이름 맞추기</span>
-            </div>
-
-            <div class="option-card" data-radio-card="mode-chord" role="presentation">
-              <input
-                type="radio"
-                id="mode-chord"
-                name="quizMode"
-                value="chord"
-                aria-label="화음만, 장3화음과 단3화음 4지선다"
-              >
-              <span class="option-title" aria-hidden="true">화음만</span>
-              <span class="option-desc" aria-hidden="true">장·단3화음 4지선다</span>
-            </div>
-
-            <div class="option-card" data-radio-card="mode-mixed" role="presentation">
-              <input
-                type="radio"
-                id="mode-mixed"
-                name="quizMode"
-                value="mixed"
-                aria-label="단음과 화음 혼합, 단음 8문제와 화음 7문제 총 15문제"
-              >
-              <span class="option-title" aria-hidden="true">단음 + 화음</span>
-              <span class="option-desc" aria-hidden="true">단음 8 · 화음 7 혼합</span>
-            </div>
+        <div class="picker-wrap" role="presentation">
+          <button
+            type="button"
+            id="mode-picker-trigger"
+            class="picker-trigger"
+            aria-expanded="false"
+            aria-controls="mode-picker-panel"
+          >문제 방식: 단음만</button>
+          <div id="mode-picker-panel" class="picker-panel" role="presentation" hidden>
+            <button
+              type="button"
+              class="picker-option is-selected"
+              data-value="single"
+              data-short-label="단음만"
+              aria-pressed="true"
+            >단음만 · 음 이름 맞추기</button>
+            <button
+              type="button"
+              class="picker-option"
+              data-value="chord"
+              data-short-label="화음만"
+              aria-pressed="false"
+            >화음만 · 장·단3화음 4지선다</button>
+            <button
+              type="button"
+              class="picker-option"
+              data-value="mixed"
+              data-short-label="단음 + 화음"
+              aria-pressed="false"
+            >단음 + 화음 · 단음 8문제 · 화음 7문제 혼합</button>
           </div>
         </div>
       </div>
 
       <div class="start-block" role="presentation">
-        <p id="settings-summary" class="summary-pill">통기타 음역대 (E2 ~ E5) · 흰 건반만(7음) · 단음만 · 총 15문제. 문제 설정을 변경하려면 [문제 설정하기] 버튼을 눌러주세요.</p>
         <button type="button" id="btn-start-game" class="action-btn action-btn--primary">
           게임 시작 (15문제)
         </button>
@@ -218,8 +185,8 @@
 
       <div class="guide-block" role="presentation">
         <h3 class="guide-section-title">1. 프로그램 소개</h3>
-        <p class="guide-text">뭔데음감은 사용자가 선택한 음역대와 건반 범위, 출제 형태에 따라 단음 또는 화음을 무작위로 15문제 출제하고, 즉시 판정과 문항별 복습을 통해 음감을 기르는 청음 훈련 웹앱입니다.</p>
-        <p class="guide-text">스마트폰 터치 환경과 아이폰·맥 보이스오버(VoiceOver) 음성 낭독 환경 모두에서 끊김 없이 조작할 수 있도록 드롭다운 대신 큰 버튼과 라디오 카드 중심으로 구성했으며, 실제 그랜드 피아노 음원(Salamander Grand Piano, CC BY 3.0)을 사용합니다.</p>
+        <p class="guide-text">뭔데음감은 사용자가 선택한 음역대와 건반 범위, 문제 방식에 따라 단음 또는 화음을 무작위로 15문제 출제하고, 즉시 판정과 문항별 복습을 통해 음감을 기르는 청음 훈련 웹앱입니다.</p>
+        <p class="guide-text">스마트폰 터치 환경과 아이폰·맥 보이스오버(VoiceOver) 음성 낭독 환경 모두에서 끊김 없이 조작할 수 있도록 펼침형 버튼 선택 상자와 큰 버튼 중심으로 구성했으며, 실제 그랜드 피아노 음원(Salamander Grand Piano, CC BY 3.0)을 사용합니다.</p>
       </div>
 
       <div class="guide-block" role="presentation">
@@ -234,7 +201,7 @@
 
       <div class="guide-block" role="presentation">
         <h3 class="guide-section-title">3. 훈련 설정 방법 (설정 화면)</h3>
-        <p class="guide-text">기본 설정으로 바로 시작할 수 있도록 처음에는 세부 설정 영역이 접혀 있습니다. 조건을 변경하려면 '문제 설정하기' 버튼을 눌러 아래 세 가지 항목을 펼친 뒤 선택하세요. 현재 설정은 하단 요약 문구에 실시간으로 표시되며, 준비가 되면 '게임 시작 (15문제)' 버튼을 누릅니다.</p>
+        <p class="guide-text">설정 화면에는 음역대, 건반 범위, 문제 방식 세 가지 선택 버튼이 현재 설정값과 함께 표시됩니다. 변경이 필요 없으면 세 버튼을 지나 바로 '게임 시작 (15문제)' 버튼을 누를 수 있고, 바꾸고 싶은 항목만 눌러 선택지를 펼친 뒤 원하는 조건을 고르면 됩니다.</p>
 
         <p class="guide-subhead">음역대 설정 (악기 기준 3종):</p>
         <ul class="guide-list">
@@ -250,7 +217,7 @@
           <li>검은 건반 포함: 임시표(#)를 포함한 12음과 전조 장·단3화음 24종이 출제됩니다.</li>
         </ul>
 
-        <p class="guide-subhead">출제 형태 설정:</p>
+        <p class="guide-subhead">문제 방식 설정:</p>
         <ul class="guide-list">
           <li>단음만 (기본값): 한 번에 한 음씩 15문제가 출제됩니다.</li>
           <li>화음만: 장3화음과 단3화음이 4지선다 객관식으로 15문제 출제됩니다.</li>
@@ -264,6 +231,7 @@
         <p class="guide-subhead">문제 듣기:</p>
         <ul class="guide-list">
           <li>새 문제가 나오면 피아노 소리가 자동으로 재생됩니다.</li>
+          <li>'문제 다시 듣기', '기준음 듣기', '스케일 듣기', '펼침화음 듣기' 등 소리 재생 버튼을 누르면 보이스오버 버튼 낭독과 음이 겹치지 않도록 2.5초 뒤에 소리가 재생됩니다.</li>
           <li>'문제 다시 듣기': 현재 출제된 단음 또는 동시 화음을 다시 들려줍니다.</li>
           <li>'기준음 듣기': 단음 문제에서만 나타나며, 출제된 음의 바로 아래 도(C) 음을 들려줍니다. 출제된 음이 도(C)인 경우에는 해당 도 음을 그대로 들려줍니다.</li>
           <li>'스케일 듣기': 단음 문제에서만 나타나며, 출제된 음이 속한 옥타브의 C 장음계 8음(도, 레, 미, 파, 솔, 라, 시, 윗 도)을 건반 범위 설정과 관계없이 차례대로 들려줍니다.</li>
@@ -438,6 +406,6 @@
 
   <script src="./js/piano_audio.js"></script>
   <script src="./js/quiz_engine.js?v=1.4d"></script>
-  <script src="./js/app.js?v=1.4g"></script>
+  <script src="./js/app.js?v=1.4h"></script>
 </body>
 </html>
