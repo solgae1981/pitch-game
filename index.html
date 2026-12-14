@@ -249,7 +249,7 @@
         <p class="guide-subhead">진행 현황 확인 및 중단:</p>
         <ul class="guide-list">
           <li>답안 버튼 아래에서 현재 문항 번호, 정답 개수, 현재 정답률을 확인할 수 있습니다.</li>
-          <li>훈련 도중 설정을 바꾸고 싶으면 맨 아래의 '설정으로 돌아가기' 버튼을 누릅니다.</li>
+          <li>훈련 도중 설정을 바꾸고 싶으면 화면 맨 위의 '뒤로 가기' 버튼 또는 맨 아래의 '설정으로 돌아가기' 버튼을 누릅니다.</li>
         </ul>
       </div>
 
@@ -271,8 +271,8 @@
 
         <p class="guide-subhead">다시 훈련하기:</p>
         <ul class="guide-list">
-          <li>복습 목록 아래의 '같은 설정으로 다시 하기' 버튼을 누르면 같은 조건으로 새로운 15문제가 바로 시작됩니다.</li>
-          <li>조건을 바꾸려면 '설정 화면으로 돌아가기' 버튼을 누릅니다.</li>
+          <li>문항별 되짚어 보기 영역 앞과 뒤 두 곳에 배치된 '같은 설정으로 게임 시작하기' 버튼을 누르면 복습을 건너뛰거나 마친 뒤 같은 조건으로 새로운 15문제가 바로 시작됩니다.</li>
+          <li>조건을 바꾸려면 맨 아래의 '설정 화면으로 돌아가기' 버튼을 누릅니다.</li>
         </ul>
       </div>
 
@@ -304,6 +304,10 @@
 
     <!-- 2. 문제 풀이 화면 (1번 ~ 15번) -->
     <div id="quiz-view" class="view-panel" role="presentation" hidden>
+      <button type="button" id="btn-quiz-back" class="action-btn action-btn--subtle">
+        뒤로 가기
+      </button>
+
       <div class="quiz-top" role="presentation">
         <h2 id="quiz-heading" class="quiz-heading" tabindex="-1">1번 문제</h2>
         <div class="progress-track" aria-hidden="true">
@@ -347,6 +351,12 @@
         <p id="result-settings-text" class="summary-pill"></p>
       </div>
 
+      <div class="result-actions" role="presentation">
+        <button type="button" id="btn-retry-same-top" class="action-btn action-btn--primary">
+          같은 설정으로 게임 시작하기
+        </button>
+      </div>
+
       <div class="review-block" role="presentation">
         <div class="review-header" role="presentation">
           <h3 class="block-heading">문항별 되짚어 보기</h3>
@@ -373,7 +383,7 @@
 
       <div class="result-actions" role="presentation">
         <button type="button" id="btn-retry-same" class="action-btn action-btn--primary">
-          같은 설정으로 다시 하기
+          같은 설정으로 게임 시작하기
         </button>
         <button type="button" id="btn-back-setup" class="action-btn action-btn--secondary">
           설정 화면으로 돌아가기
@@ -406,6 +416,6 @@
 
   <script src="./js/piano_audio.js"></script>
   <script src="./js/quiz_engine.js?v=1.4d"></script>
-  <script src="./js/app.js?v=1.4h"></script>
+  <script src="./js/app.js?v=1.4i"></script>
 </body>
 </html>

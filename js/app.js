@@ -37,6 +37,7 @@
 
   const btnStartGame = document.getElementById('btn-start-game');
 
+  const btnQuizBack = document.getElementById('btn-quiz-back');
   const quizHeading = document.getElementById('quiz-heading');
   const quizProgressText = document.getElementById('quiz-progress-text');
   const progressFill = document.getElementById('progress-fill');
@@ -53,6 +54,7 @@
   const resultScoreText = document.getElementById('result-score-text');
   const resultDetailText = document.getElementById('result-detail-text');
   const resultSettingsText = document.getElementById('result-settings-text');
+  const btnRetrySameTop = document.getElementById('btn-retry-same-top');
   const btnRetrySame = document.getElementById('btn-retry-same');
   const btnBackSetup = document.getElementById('btn-back-setup');
 
@@ -1250,7 +1252,13 @@
     }
   });
 
+  if (btnQuizBack) {
+    btnQuizBack.addEventListener('click', returnToSetup);
+  }
   btnQuitQuiz.addEventListener('click', returnToSetup);
+  if (btnRetrySameTop) {
+    btnRetrySameTop.addEventListener('click', startGame);
+  }
   btnRetrySame.addEventListener('click', startGame);
   btnBackSetup.addEventListener('click', returnToSetup);
 
