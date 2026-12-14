@@ -71,6 +71,7 @@
   const copyEmailStatusEl = document.getElementById('copy-email-status');
 
   const SCALE_STEP_MULTIPLIER = 1.5; // 펼침화음 기본 간격(0.34초)의 1.5배 (0.51초)
+  const MOBILE_REPLAY_DELAY_MS = 1500; // 스마트폰 보이스오버 버튼 낭독과 음 겹침 방지를 위한 재생 지연(1.5초)
 
   // 앱 상태
   const settings = {
@@ -87,6 +88,7 @@
   let isTransitioning = false;
   let advanceTimer = null;
   let autoPlayTimer = null;
+  let reviewPlayTimer = null;
   let focusTimer = null;
   let focusRafId = null;
   let renderedAnswerLayout = null;
@@ -117,13 +119,58 @@
     }
   }
 
+  function cancelReviewPlayTimer() {
+    if (reviewPlayTimer !== null) {
+      window.clearTimeout(reviewPlayTimer);
+      reviewPlayTimer = null;
+    }
+  }
+
   function clearTimers() {
     if (advanceTimer !== null) {
       window.clearTimeout(advanceTimer);
       advanceTimer = null;
     }
     cancelAutoPlayTimer();
+    cancelReviewPlayTimer();
     clearFocusSchedule();
+  }
+
+  function isSmartphoneEnvironment() {
+    const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
+    if (/iPhone|iPod/i.test(ua)) {
+      return true;
+    }
+    if (/Android/i.test(ua) && /Mobile/i.test(ua)) {
+      return true;
+    }
+    if (/Windows Phone|IEMobile|Opera Mini/i.test(ua)) {
+      return true;
+    }
+    // iPhone 등에서 '데스크톱 웹사이트 요청'이나 UA 축소가 적용된 경우 보조 판별
+    const hasCoarsePointer =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(pointer: coarse)').matches;
+    const hasTouch =
+      typeof navigator !== 'undefined' &&
+      typeof navigator.maxTouchPoints === 'number' &&
+      navigator.maxTouchPoints > 0;
+    const shortSide =
+      window.screen &&
+      typeof window.screen.width === 'number' &&
+      typeof window.screen.height === 'number' &&
+      window.screen.width > 0 &&
+      window.screen.height > 0
+        ? Math.min(window.screen.width, window.screen.height)
+        : window.innerWidth;
+    if ((hasCoarsePointer || hasTouch) && shortSide > 0 && shortSide <= 500) {
+      return true;
+    }
+    return false;
+  }
+
+  function getReplayDelayMs() {
+    return isSmartphoneEnvironment() ? MOBILE_REPLAY_DELAY_MS : 0;
   }
 
   function syncOptionCardStyles() {
@@ -366,7 +413,7 @@
     quizStatusEl.classList.remove('is-correct', 'is-wrong');
   }
 
-  function playCurrentQuestionAudio(mode) {
+  function playCurrentQuestionAudio(mode, options) {
     if (!currentSession || currentSession.isFinished) {
       return;
     }
@@ -374,10 +421,39 @@
     if (!question) {
       return;
     }
+    const opts = options || {};
+    const delayMs = typeof opts.delayMs === 'number' && opts.delayMs > 0 ? opts.delayMs : 0;
+    const targetMode = mode === 'arpeggio' ? 'arpeggio' : 'simultaneous';
+
     cancelAutoPlayTimer();
     AudioEngine.unlock();
+
+    if (delayMs > 0) {
+      AudioEngine.stop();
+      const targetSession = currentSession;
+      autoPlayTimer = window.setTimeout(function () {
+        autoPlayTimer = null;
+        if (
+          !currentSession ||
+          currentSession !== targetSession ||
+          currentSession.isFinished ||
+          isTransitioning ||
+          quizView.hidden
+        ) {
+          return;
+        }
+        if (Engine.getCurrentQuestion(currentSession) !== question) {
+          return;
+        }
+        AudioEngine.playNotes(question.targetNotes, {
+          mode: targetMode,
+        });
+      }, delayMs);
+      return;
+    }
+
     AudioEngine.playNotes(question.targetNotes, {
-      mode: mode === 'arpeggio' ? 'arpeggio' : 'simultaneous',
+      mode: targetMode,
     });
   }
 
@@ -660,13 +736,18 @@
   }
 
   function clearActiveReviewButton() {
+    cancelReviewPlayTimer();
     if (activeReviewButton) {
       activeReviewButton.classList.remove('is-playing');
       activeReviewButton = null;
     }
   }
 
-  function playReviewQuestion(question, mode, triggerBtn) {
+  function playReviewQuestion(question, mode, triggerBtn, options) {
+    const opts = options || {};
+    const delayMs = typeof opts.delayMs === 'number' && opts.delayMs > 0 ? opts.delayMs : 0;
+    const targetMode = mode === 'arpeggio' ? 'arpeggio' : 'simultaneous';
+
     AudioEngine.unlock();
     clearActiveReviewButton();
 
@@ -675,14 +756,31 @@
       activeReviewButton = triggerBtn;
     }
 
-    AudioEngine.playNotes(question.targetNotes, {
-      mode: mode === 'arpeggio' ? 'arpeggio' : 'simultaneous',
-      onEnd: function () {
-        if (activeReviewButton === triggerBtn) {
-          clearActiveReviewButton();
+    const startPlayback = function () {
+      AudioEngine.playNotes(question.targetNotes, {
+        mode: targetMode,
+        onEnd: function () {
+          if (activeReviewButton === triggerBtn) {
+            clearActiveReviewButton();
+          }
+        },
+      });
+    };
+
+    if (delayMs > 0) {
+      AudioEngine.stop();
+      const targetSession = currentSession;
+      reviewPlayTimer = window.setTimeout(function () {
+        reviewPlayTimer = null;
+        if (!currentSession || currentSession !== targetSession || resultView.hidden) {
+          return;
         }
-      },
-    });
+        startPlayback();
+      }, delayMs);
+      return;
+    }
+
+    startPlayback();
   }
 
   function renderReviewList() {
@@ -754,7 +852,9 @@
       replayBtn.className = 'review-play-btn';
       replayBtn.textContent = '다시 듣기';
       replayBtn.addEventListener('click', function () {
-        playReviewQuestion(q, 'simultaneous', replayBtn);
+        playReviewQuestion(q, 'simultaneous', replayBtn, {
+          delayMs: getReplayDelayMs(),
+        });
       });
       actions.appendChild(replayBtn);
 
@@ -922,7 +1022,9 @@
 
   btnReplay.addEventListener('click', function () {
     if (!isTransitioning) {
-      playCurrentQuestionAudio('simultaneous');
+      playCurrentQuestionAudio('simultaneous', {
+        delayMs: getReplayDelayMs(),
+      });
     }
   });
 
