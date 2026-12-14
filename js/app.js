@@ -71,7 +71,7 @@
   const copyEmailStatusEl = document.getElementById('copy-email-status');
 
   const SCALE_STEP_MULTIPLIER = 1.5; // 펼침화음 기본 간격(0.34초)의 1.5배 (0.51초)
-  const MOBILE_REPLAY_DELAY_MS = 1500; // 스마트폰 보이스오버 버튼 낭독과 음 겹침 방지를 위한 재생 지연(1.5초)
+  const MOBILE_REPLAY_DELAY_MS = 3000; // 스마트폰 보이스오버 버튼 낭독과 음 겹침 방지를 위한 재생 지연(3초)
 
   // 앱 상태
   const settings = {
