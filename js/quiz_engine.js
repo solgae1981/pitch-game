@@ -1,7 +1,7 @@
 /*
  * 뭔데음감 출제 풀 및 퀴즈 세션 엔진 (quiz_engine.js)
- * - 음역 구간(MIDI 인덱스 기반 경계 처리), 흰·검은 건반 필터링, 단음·화음·혼합 15문항 생성
- * - 화음 4지선다 중복 방지 보기 생성, 답안 채점 및 문항별 기록(questionHistory) 관리
+ * - 음역 구간(MIDI 인덱스 기반 경계 처리), 흰·검은 건반 필터링, 단음·화음·혼합·연속음(5음) 10문항 생성
+ * - 화음 4지선다 중복 방지 보기 생성, 멜로디성 5음 시퀀스 생성, 답안 채점 및 점수·문항별 기록(questionHistory) 관리
  * - 브라우저 전역(window.QuizEngine) 및 Node.js(module.exports) 겸용
  */
 (function (root, factory) {
@@ -47,11 +47,14 @@
     minNote: 'E2',
     maxNote: 'E5',
     includeAccidentals: false,
-    mode: 'single', // 'single' | 'chord' | 'mixed'
-    totalQuestions: 15,
+    mode: 'single', // 'single' | 'chord' | 'mixed' | 'melody'
+    totalQuestions: 10,
   });
 
-  const VALID_MODES = ['single', 'chord', 'mixed'];
+  const VALID_MODES = ['single', 'chord', 'mixed', 'melody'];
+  const MELODY_LENGTH = 5;
+  const MELODY_MAX_LEAP_SEMITONES = 7; // 최대 완전5도(7반음) 이내 도약
+  const MELODY_MAX_SPAN_SEMITONES = 12; // 5음 전체 음폭 1옥타브(12반음) 이내 집중
   const C_MAJOR_SCALE_INTERVALS = Object.freeze([0, 2, 4, 5, 7, 9, 11, 12]);
 
   // 12반음 메타데이터 (화면 표기 + 보이스오버 낭독용 텍스트 분리)
@@ -501,6 +504,17 @@
       };
     }
 
+    if (settings.mode === 'melody' && singlePool.length < 3) {
+      const suggested = suggestValidRange(minMidi, maxMidi, 12);
+      return {
+        valid: false,
+        reason: 'insufficient_melody_notes',
+        message: '연속음 문제를 구성하기에 음역 구간이 너무 좁습니다. 음역을 조금 더 넓혀 주세요.',
+        settings: settings,
+        suggestedSettings: Object.assign({}, settings, suggested),
+      };
+    }
+
     if ((settings.mode === 'chord' || settings.mode === 'mixed') && chordPool.length < 1) {
       const suggested = suggestValidRange(minMidi, maxMidi, 12);
       return {
@@ -594,6 +608,151 @@
     return shuffleArray(chosen, rng);
   }
 
+  function pickWeightedItem(weightedItems, rng) {
+    const random = typeof rng === 'function' ? rng : Math.random;
+    let totalWeight = 0;
+    for (let i = 0; i < weightedItems.length; i += 1) {
+      totalWeight += weightedItems[i].weight;
+    }
+    if (totalWeight <= 0) {
+      return weightedItems[0].item;
+    }
+    let threshold = random() * totalWeight;
+    for (let i = 0; i < weightedItems.length; i += 1) {
+      threshold -= weightedItems[i].weight;
+      if (threshold <= 0) {
+        return weightedItems[i].item;
+      }
+    }
+    return weightedItems[weightedItems.length - 1].item;
+  }
+
+  function formatMelodyAnswer(answerIds) {
+    const solfegeList = [];
+    const spokenList = [];
+    for (let i = 0; i < answerIds.length; i += 1) {
+      const pcInfo = getPitchClassById(answerIds[i]);
+      if (pcInfo) {
+        solfegeList.push(pcInfo.solfege);
+        spokenList.push(pcInfo.solfegeSpoken);
+      } else {
+        solfegeList.push(String(answerIds[i]));
+        spokenList.push(String(answerIds[i]));
+      }
+    }
+    return {
+      label: solfegeList.join(', '),
+      spoken: spokenList.join(', '),
+    };
+  }
+
+  // 멜로디성 5음 시퀀스 생성: 1옥타브(12반음) 음폭 집중 + 순차 진행 위주·최대 5도(7반음) 도약 + 같은 음 3연속 방지
+  function generateMelodyItem(singlePool, prevAnswerId, rng) {
+    const random = typeof rng === 'function' ? rng : Math.random;
+    const minDistinctRequired = Math.min(3, singlePool.length);
+
+    function buildOnce() {
+      const firstIndex = Math.floor(random() * singlePool.length);
+      const chosen = [singlePool[firstIndex]];
+      let minSeen = chosen[0].midi;
+      let maxSeen = chosen[0].midi;
+
+      for (let step = 1; step < MELODY_LENGTH; step += 1) {
+        const prev = chosen[step - 1];
+        const prevPrev = step >= 2 ? chosen[step - 2] : null;
+        const blockRepeat = Boolean(prevPrev && prevPrev.midi === prev.midi);
+
+        const weighted = [];
+        for (let i = 0; i < singlePool.length; i += 1) {
+          const cand = singlePool[i];
+          const diff = Math.abs(cand.midi - prev.midi);
+          if (diff > MELODY_MAX_LEAP_SEMITONES) {
+            continue;
+          }
+          const nextMin = Math.min(minSeen, cand.midi);
+          const nextMax = Math.max(maxSeen, cand.midi);
+          if (nextMax - nextMin > MELODY_MAX_SPAN_SEMITONES) {
+            continue;
+          }
+          if (blockRepeat && cand.midi === prev.midi) {
+            continue;
+          }
+
+          let weight = 1;
+          if (diff === 0) {
+            weight = 0.45;
+          } else if (diff <= 2) {
+            weight = 6;
+          } else if (diff <= 4) {
+            weight = 4;
+          } else {
+            weight = 2;
+          }
+          weighted.push({ item: cand, weight: weight });
+        }
+
+        let nextNote = null;
+        if (weighted.length > 0) {
+          nextNote = pickWeightedItem(weighted, random);
+        } else {
+          // 협소 음역대 폴백: 같은 음 3연속만 피해서 후보 선택
+          const fallback = singlePool.filter(function (cand) {
+            return !(blockRepeat && cand.midi === prev.midi);
+          });
+          const pool = fallback.length > 0 ? fallback : singlePool;
+          nextNote = pool[Math.floor(random() * pool.length)];
+        }
+
+        chosen.push(nextNote);
+        if (nextNote.midi < minSeen) {
+          minSeen = nextNote.midi;
+        }
+        if (nextNote.midi > maxSeen) {
+          maxSeen = nextNote.midi;
+        }
+      }
+
+      const answerIds = chosen.map(function (item) {
+        return item.answerId;
+      });
+      const formatted = formatMelodyAnswer(answerIds);
+      const distinctMidis = Object.create(null);
+      let distinctCount = 0;
+      for (let i = 0; i < chosen.length; i += 1) {
+        if (!distinctMidis[chosen[i].midi]) {
+          distinctMidis[chosen[i].midi] = true;
+          distinctCount += 1;
+        }
+      }
+
+      return {
+        targetNotes: chosen.map(function (item) {
+          return item.midi;
+        }),
+        targetNoteNames: chosen.map(function (item) {
+          return item.noteName;
+        }),
+        answerIds: answerIds,
+        answerId: answerIds.join(','),
+        label: formatted.label,
+        spoken: formatted.spoken,
+        distinctCount: distinctCount,
+      };
+    }
+
+    let best = null;
+    for (let attempt = 0; attempt < 16; attempt += 1) {
+      const candidate = buildOnce();
+      best = candidate;
+      const isDistinctEnough = candidate.distinctCount >= minDistinctRequired;
+      const isNotRepeatedQuestion = !prevAnswerId || candidate.answerId !== prevAnswerId;
+      if (isDistinctEnough && isNotRepeatedQuestion) {
+        return candidate;
+      }
+    }
+    return best;
+  }
+
   function buildQuestionTypePlan(mode, totalQuestions, rng) {
     const plan = [];
     if (mode === 'single') {
@@ -605,6 +764,12 @@
     if (mode === 'chord') {
       for (let i = 0; i < totalQuestions; i += 1) {
         plan.push('chord');
+      }
+      return plan;
+    }
+    if (mode === 'melody') {
+      for (let i = 0; i < totalQuestions; i += 1) {
+        plan.push('melody');
       }
       return plan;
     }
@@ -635,6 +800,7 @@
     const questions = [];
     let prevSingleAnswerId = null;
     let prevChordAnswerId = null;
+    let prevMelodyAnswerId = null;
 
     for (let i = 0; i < typePlan.length; i += 1) {
       const qType = typePlan[i];
@@ -649,6 +815,24 @@
           correctAnswerId: picked.answerId,
           correctAnswer: picked.label,
           correctAnswerSpoken: picked.spoken,
+          options: null,
+          userAnswerId: null,
+          userAnswer: null,
+          isCorrect: null,
+        });
+      } else if (qType === 'melody') {
+        const pickedMelody = generateMelodyItem(singlePool, prevMelodyAnswerId, rng);
+        prevMelodyAnswerId = pickedMelody.answerId;
+        questions.push({
+          index: i + 1,
+          type: 'melody',
+          melodyLength: MELODY_LENGTH,
+          targetNotes: pickedMelody.targetNotes.slice(),
+          targetNoteNames: pickedMelody.targetNoteNames.slice(),
+          correctAnswerIds: pickedMelody.answerIds.slice(),
+          correctAnswerId: pickedMelody.answerId,
+          correctAnswer: pickedMelody.label,
+          correctAnswerSpoken: pickedMelody.spoken,
           options: null,
           userAnswerId: null,
           userAnswer: null,
@@ -675,6 +859,18 @@
     }
 
     return questions;
+  }
+
+  // 점수 계산 (100점 만점, 기본 10문제 기준 1문제당 10점)
+  function calculateScore(correctCount, totalCount) {
+    if (!totalCount || totalCount <= 0 || !correctCount || correctCount <= 0) {
+      return 0;
+    }
+    return Math.round((correctCount * 100) / totalCount);
+  }
+
+  function formatScore(correctCount, totalCount) {
+    return String(calculateScore(correctCount, totalCount)) + '점';
   }
 
   // 정답률(%) 계산: 소수점 둘째 자리에서 반올림하여 소수점 첫째 자리까지 산출
@@ -721,6 +917,17 @@
   }
 
   function resolveAnswerDisplay(question, answerId) {
+    if (question.type === 'melody') {
+      const parts = Array.isArray(answerId)
+        ? answerId
+        : String(answerId || '')
+            .split(',')
+            .map(function (s) {
+              return s.trim();
+            })
+            .filter(Boolean);
+      return formatMelodyAnswer(parts);
+    }
     if (question.type === 'chord' && Array.isArray(question.options)) {
       for (let i = 0; i < question.options.length; i += 1) {
         if (question.options[i].id === answerId) {
@@ -765,6 +972,9 @@
       answeredCount: answeredCount,
       correctCount: correctCount,
       wrongCount: answeredCount - correctCount,
+      score: calculateScore(correctCount, totalQuestions),
+      scoreText: formatScore(correctCount, totalQuestions),
+      maxScore: 100,
       accuracy: calculateAccuracy(correctCount, totalQuestions),
       accuracyText: formatAccuracy(correctCount, totalQuestions),
       currentAccuracy: calculateAccuracy(correctCount, answeredCount),
@@ -787,10 +997,14 @@
       };
     }
 
-    const resolved = resolveAnswerDisplay(question, answerId);
-    const isCorrect = answerId === question.correctAnswerId;
+    const normalizedAnswerId =
+      question.type === 'melody' && Array.isArray(answerId)
+        ? answerId.join(',')
+        : String(answerId);
+    const resolved = resolveAnswerDisplay(question, normalizedAnswerId);
+    const isCorrect = normalizedAnswerId === question.correctAnswerId;
 
-    question.userAnswerId = answerId;
+    question.userAnswerId = normalizedAnswerId;
     question.userAnswer = resolved.label;
     question.userAnswerSpoken = resolved.spoken;
     question.isCorrect = isCorrect;
@@ -822,6 +1036,7 @@
       single: '단음만',
       chord: '화음만',
       mixed: '단음 + 화음 혼합',
+      melody: '연속음 (5음)',
     };
     return (
       rangeText +
@@ -844,11 +1059,14 @@
     SELECTABLE_MAX_MIDI: SELECTABLE_MAX_MIDI,
     PITCH_CLASSES: PITCH_CLASSES,
     CHORD_QUALITIES: CHORD_QUALITIES,
+    MELODY_LENGTH: MELODY_LENGTH,
     C_MAJOR_SCALE_INTERVALS: C_MAJOR_SCALE_INTERVALS,
     noteNameToMidi: noteNameToMidi,
     midiToNoteName: midiToNoteName,
     midiToDisplayLabel: midiToDisplayLabel,
     midiToSpokenLabel: midiToSpokenLabel,
+    getPitchClassById: getPitchClassById,
+    formatMelodyAnswer: formatMelodyAnswer,
     isAccidentalMidi: isAccidentalMidi,
     getRangePresetById: getRangePresetById,
     getSingleNoteChoices: getSingleNoteChoices,
@@ -867,6 +1085,8 @@
     getCurrentQuestion: getCurrentQuestion,
     submitAnswer: submitAnswer,
     getSessionSummary: getSessionSummary,
+    calculateScore: calculateScore,
+    formatScore: formatScore,
     calculateAccuracy: calculateAccuracy,
     formatAccuracy: formatAccuracy,
     describeSettings: describeSettings,

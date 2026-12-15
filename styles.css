@@ -292,6 +292,26 @@ input:focus-visible,
   color: var(--accent-strong);
 }
 
+/* 업데이트 공지사항 (단일 초점 낭독용) */
+.update-notice {
+  margin: 0;
+  padding: 13px 15px;
+  border-radius: var(--radius-md);
+  background-color: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  line-height: 1.6;
+  white-space: pre-line;
+  word-break: keep-all;
+}
+
+.update-notice::first-line {
+  color: var(--accent-strong);
+  font-weight: 800;
+}
+
 /* 시작 영역 */
 .start-block {
   display: flex;
@@ -454,6 +474,51 @@ input:focus-visible,
   color: #fecaca;
 }
 
+/* 연속음 (5음) 입력 현황 및 한 음 지우기 영역 */
+.melody-input-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background-color: var(--surface-alt);
+  border: 1.5px solid var(--border-strong);
+}
+
+.melody-input-bar.is-correct {
+  background-color: var(--correct-bg);
+  border-color: var(--correct);
+}
+
+.melody-input-bar.is-wrong {
+  background-color: var(--wrong-bg);
+  border-color: var(--wrong);
+}
+
+.melody-input-text {
+  margin: 0;
+  flex: 1 1 auto;
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.45;
+  word-break: keep-all;
+}
+
+.melody-backspace-btn {
+  width: auto;
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 8px 14px;
+  font-size: 0.92rem;
+}
+
+.melody-backspace-btn[aria-disabled="true"] {
+  opacity: 0.52;
+  cursor: default;
+}
+
 /* 답안 버튼 영역 */
 .answer-area {
   display: flex;
@@ -614,7 +679,7 @@ input:focus-visible,
   gap: 10px;
 }
 
-/* 15문항 되짚어 보기 목록 */
+/* 10문항 되짚어 보기 목록 */
 .review-block {
   display: flex;
   flex-direction: column;

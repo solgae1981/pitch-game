@@ -1,6 +1,6 @@
 /*
  * 뭔데음감 UI 컨트롤러 (app.js)
- * - 설정 화면, 1~15번 문제 풀이 게임 루프, 15문항 복습 리스트 및 문항별 소리 다시 듣기
+ * - 설정 화면, 1~10번 문제 풀이 게임 루프(단음·화음·혼합·연속음 5음), 10문항 복습 리스트 및 문항별 소리 다시 듣기
  * - 로컬 서버 실행 시 하트비트·닫힘 감지·수동 프로그램 종료 연동 (정적 웹 호스팅에서는 자동 비활성)
  * - macOS/iOS 보이스오버 접근성 규칙 준수 (바딩이 콤보상자 규격, hidden 연동, live 상태 안내)
  */
@@ -47,6 +47,9 @@
   const btnScale = document.getElementById('btn-scale');
   const btnArpeggio = document.getElementById('btn-arpeggio');
   const quizStatusEl = document.getElementById('quiz-status');
+  const melodyInputBar = document.getElementById('melody-input-bar');
+  const melodyInputText = document.getElementById('melody-input-text');
+  const btnMelodyBackspace = document.getElementById('btn-melody-backspace');
   const answerAreaEl = document.getElementById('answer-area');
   const btnQuitQuiz = document.getElementById('btn-quit-quiz');
 
@@ -71,6 +74,8 @@
   const copyEmailStatusEl = document.getElementById('copy-email-status');
 
   const SCALE_STEP_MULTIPLIER = 1.5; // 펼침화음 기본 간격(0.34초)의 1.5배 (0.51초)
+  const MELODY_STEP_MULTIPLIER = 1.7; // 펼침화음 기본 간격(0.34초)의 1.7배 (약 0.58초)
+  const MELODY_NOTE_DURATION_SEC = 0.72;
   const AUDIO_BUTTON_DELAY_MS = 2500; // 모든 기기 공통: 음 재생 버튼 클릭 시 2.5초 지연 후 재생
 
   // 앱 상태
@@ -93,6 +98,7 @@
   let focusTimer = null;
   let focusRafId = null;
   let renderedAnswerLayout = null;
+  let melodyInputIds = [];
   let reviewFilter = 'all'; // 'all' | 'wrong'
   let activeReviewButton = null;
 
@@ -557,12 +563,81 @@
     quizStatusEl.classList.remove('is-correct', 'is-wrong');
   }
 
+  function updateMelodyInputUI(resultKind) {
+    if (!melodyInputBar || !melodyInputText || !btnMelodyBackspace) {
+      return;
+    }
+    const question = currentSession ? Engine.getCurrentQuestion(currentSession) : null;
+    const isMelodyActive = Boolean(
+      question && question.type === 'melody' && !quizView.hidden
+    );
+    const keepVisibleForResult = Boolean(resultKind === 'correct' || resultKind === 'wrong');
+
+    if (!isMelodyActive && !keepVisibleForResult) {
+      melodyInputBar.hidden = true;
+      melodyInputBar.classList.remove('is-correct', 'is-wrong');
+      return;
+    }
+
+    const targetLength =
+      (question && question.melodyLength) || Engine.MELODY_LENGTH || 5;
+    melodyInputBar.hidden = false;
+    melodyInputBar.classList.remove('is-correct', 'is-wrong');
+    if (resultKind === 'correct') {
+      melodyInputBar.classList.add('is-correct');
+    } else if (resultKind === 'wrong') {
+      melodyInputBar.classList.add('is-wrong');
+    }
+
+    if (melodyInputIds.length === 0) {
+      melodyInputText.textContent =
+        '입력 현황 (0 / ' + targetLength + '): 음을 차례대로 선택하세요.';
+    } else {
+      const formatted = Engine.formatMelodyAnswer(melodyInputIds);
+      melodyInputText.textContent =
+        '입력 현황 (' +
+        melodyInputIds.length +
+        ' / ' +
+        targetLength +
+        '): ' +
+        formatted.spoken;
+    }
+
+    const isLocked = isTransitioning || isAnswerInputLocked;
+    btnMelodyBackspace.disabled = isLocked;
+    btnMelodyBackspace.setAttribute(
+      'aria-disabled',
+      isLocked || melodyInputIds.length === 0 ? 'true' : 'false'
+    );
+  }
+
+  function handleMelodyBackspace() {
+    if (
+      !currentSession ||
+      currentSession.isFinished ||
+      isTransitioning ||
+      isAnswerInputLocked ||
+      melodyInputIds.length === 0
+    ) {
+      return;
+    }
+    const question = Engine.getCurrentQuestion(currentSession);
+    if (!question || question.type !== 'melody') {
+      return;
+    }
+    melodyInputIds.pop();
+    updateMelodyInputUI();
+  }
+
   function setAnswerButtonsInteractive(enabled) {
     isAnswerInputLocked = !enabled;
     const buttons = answerAreaEl.querySelectorAll('button');
     buttons.forEach(function (btn) {
       btn.disabled = !enabled;
     });
+    if (melodyInputBar && !melodyInputBar.hidden) {
+      updateMelodyInputUI();
+    }
   }
 
   function unlockAnswerInput() {
@@ -616,19 +691,33 @@
   function playCurrentQuestionAudio(mode, options) {
     const targetMode = mode === 'arpeggio' ? 'arpeggio' : 'simultaneous';
     scheduleQuizAudioPlayback(options, function (question) {
+      if (question.type === 'melody') {
+        AudioEngine.playNotes(question.targetNotes, {
+          mode: 'arpeggio',
+          preserveOrder: true,
+          stepMultiplier: MELODY_STEP_MULTIPLIER,
+          durationSec: MELODY_NOTE_DURATION_SEC,
+        });
+        return;
+      }
       AudioEngine.playNotes(question.targetNotes, {
         mode: targetMode,
       });
     });
   }
 
-  // 단음 보조 기능: 출제 음의 바로 아래 도(C) 기준음 1음을 재생 (출제 음이 도이면 해당 음 재생, 초점·상태 문구 비변경)
+  // 단음·연속음 보조 기능: 출제 음(연속음은 첫 음)의 바로 아래 도(C) 기준음 1음을 재생 (초점·상태 문구 비변경)
   function playReferenceNote(options) {
     if (!currentSession || currentSession.isFinished || isTransitioning) {
       return;
     }
     const question = Engine.getCurrentQuestion(currentSession);
-    if (!question || question.type !== 'single' || !question.targetNotes || question.targetNotes.length === 0) {
+    if (
+      !question ||
+      (question.type !== 'single' && question.type !== 'melody') ||
+      !question.targetNotes ||
+      question.targetNotes.length === 0
+    ) {
       return;
     }
     const refMidi = Engine.getReferenceNoteForNote(question.targetNotes[0]);
@@ -642,13 +731,18 @@
     });
   }
 
-  // 단음 보조 기능: 출제 음이 속한 옥타브의 C 장음계 8음을 펼침화음 1.5배 간격으로 순차 재생 (초점·상태 문구 비변경)
+  // 단음·연속음 보조 기능: 출제 음(연속음은 첫 음)이 속한 옥타브의 C 장음계 8음을 순차 재생 (초점·상태 문구 비변경)
   function playCurrentScale(options) {
     if (!currentSession || currentSession.isFinished || isTransitioning) {
       return;
     }
     const question = Engine.getCurrentQuestion(currentSession);
-    if (!question || question.type !== 'single' || !question.targetNotes || question.targetNotes.length === 0) {
+    if (
+      !question ||
+      (question.type !== 'single' && question.type !== 'melody') ||
+      !question.targetNotes ||
+      question.targetNotes.length === 0
+    ) {
       return;
     }
     const scaleNotes = Engine.getScaleNotesForNote(question.targetNotes[0]);
@@ -665,8 +759,8 @@
   }
 
   function renderAnswerButtons(question) {
-    if (question.type === 'single') {
-      const layoutKey = currentSession.settings.includeAccidentals ? 'single-all' : 'single-white';
+    if (question.type === 'single' || question.type === 'melody') {
+      const layoutKey = currentSession.settings.includeAccidentals ? 'note-all' : 'note-white';
       const choices = Engine.getSingleNoteChoices(currentSession.settings.includeAccidentals);
       const existingButtons =
         renderedAnswerLayout === layoutKey
@@ -783,6 +877,7 @@
     clearTimers();
     isTransitioning = false;
     isAnswerInputLocked = false;
+    melodyInputIds = [];
 
     const question = Engine.getCurrentQuestion(currentSession);
     const summary = Engine.getSessionSummary(currentSession);
@@ -794,21 +889,23 @@
       summary.totalQuestions +
       '문제 · 정답 ' +
       summary.correctCount +
-      '개 · 정답률 ' +
-      summary.currentAccuracyText;
+      '개 · ' +
+      summary.scoreText;
 
     progressFill.style.width = Math.round((question.index / summary.totalQuestions) * 100) + '%';
 
     const isSingle = question.type === 'single';
+    const isMelody = question.type === 'melody';
     const isChord = question.type === 'chord';
+    const supportsNoteAux = isSingle || isMelody;
 
     if (audioControlsEl) {
-      audioControlsEl.classList.toggle('audio-controls--single', isSingle);
+      audioControlsEl.classList.toggle('audio-controls--single', supportsNoteAux);
     }
     btnReplay.disabled = false;
-    btnReference.hidden = !isSingle;
+    btnReference.hidden = !supportsNoteAux;
     btnReference.disabled = false;
-    btnScale.hidden = !isSingle;
+    btnScale.hidden = !supportsNoteAux;
     btnScale.disabled = false;
     btnArpeggio.hidden = !isChord;
     btnArpeggio.disabled = false;
@@ -821,6 +918,7 @@
     }
 
     renderAnswerButtons(question);
+    updateMelodyInputUI();
     if (lockAnswersUntilAudio) {
       setAnswerButtonsInteractive(false);
     }
@@ -848,13 +946,33 @@
       return;
     }
 
+    const currentQuestion = Engine.getCurrentQuestion(currentSession);
+    if (!currentQuestion) {
+      return;
+    }
+
+    let submittedAnswer = answerId;
+    if (currentQuestion.type === 'melody') {
+      const targetLength = currentQuestion.melodyLength || Engine.MELODY_LENGTH || 5;
+      melodyInputIds.push(answerId);
+      if (melodyInputIds.length < targetLength) {
+        updateMelodyInputUI();
+        return;
+      }
+      submittedAnswer = melodyInputIds.slice();
+    }
+
     clearTimers();
     isTransitioning = true;
 
-    const result = Engine.submitAnswer(currentSession, answerId);
+    const result = Engine.submitAnswer(currentSession, submittedAnswer);
     if (!result) {
       isTransitioning = false;
       return;
+    }
+
+    if (result.question.type === 'melody') {
+      updateMelodyInputUI(result.isCorrect ? 'correct' : 'wrong');
     }
 
     // 결과 문구를 먼저 갱신한 뒤 동기 클릭 시점에 메시지 영역으로 초점 이동
@@ -876,30 +994,44 @@
     const allButtons = Array.from(answerAreaEl.querySelectorAll('button'));
     allButtons.forEach(function (btn) {
       btn.disabled = true;
-      if (btn.getAttribute('data-answer-id') === result.question.correctAnswerId) {
+      if (
+        result.question.type !== 'melody' &&
+        btn.getAttribute('data-answer-id') === result.question.correctAnswerId
+      ) {
         btn.classList.add('is-correct');
       }
     });
 
     if (result.isCorrect) {
-      clickedButton.classList.add('is-correct');
+      if (result.question.type !== 'melody') {
+        clickedButton.classList.add('is-correct');
+      }
       AudioEngine.playCorrectSfx({ stopNotes: true });
     } else {
-      clickedButton.classList.add('is-wrong');
+      if (result.question.type !== 'melody') {
+        clickedButton.classList.add('is-wrong');
+      }
       AudioEngine.playWrongSfx({ stopNotes: true });
     }
 
-    // 진행 및 정답률 현황 즉시 갱신
+    // 진행 및 점수 현황 즉시 갱신
     quizProgressText.textContent =
       result.question.index +
       ' / ' +
       result.summary.totalQuestions +
       '문제 · 정답 ' +
       result.summary.correctCount +
-      '개 · 정답률 ' +
-      result.summary.currentAccuracyText;
+      '개 · ' +
+      result.summary.scoreText;
 
-    const delayMs = result.isCorrect ? 2350 : 3250;
+    const delayMs =
+      result.question.type === 'melody'
+        ? result.isCorrect
+          ? 3400
+          : 4800
+        : result.isCorrect
+          ? 2350
+          : 3250;
     advanceTimer = window.setTimeout(function () {
       advanceTimer = null;
       if (!currentSession) {
@@ -939,14 +1071,28 @@
     }
 
     const startPlayback = function () {
-      AudioEngine.playNotes(question.targetNotes, {
-        mode: targetMode,
-        onEnd: function () {
-          if (activeReviewButton === triggerBtn) {
-            clearActiveReviewButton();
-          }
-        },
-      });
+      const playOpts =
+        question.type === 'melody'
+          ? {
+              mode: 'arpeggio',
+              preserveOrder: true,
+              stepMultiplier: MELODY_STEP_MULTIPLIER,
+              durationSec: MELODY_NOTE_DURATION_SEC,
+              onEnd: function () {
+                if (activeReviewButton === triggerBtn) {
+                  clearActiveReviewButton();
+                }
+              },
+            }
+          : {
+              mode: targetMode,
+              onEnd: function () {
+                if (activeReviewButton === triggerBtn) {
+                  clearActiveReviewButton();
+                }
+              },
+            };
+      AudioEngine.playNotes(question.targetNotes, playOpts);
     };
 
     if (delayMs > 0) {
@@ -1005,7 +1151,9 @@
 
       const title = document.createElement('p');
       title.className = 'review-item-title';
-      title.textContent = q.index + '번 문제 · ' + (q.type === 'chord' ? '화음' : '단음');
+      const typeLabel =
+        q.type === 'chord' ? '화음' : q.type === 'melody' ? '연속음 (5음)' : '단음';
+      title.textContent = q.index + '번 문제 · ' + typeLabel;
 
       const badge = document.createElement('span');
       badge.className = q.isCorrect ? 'review-badge review-badge--correct' : 'review-badge review-badge--wrong';
@@ -1075,7 +1223,7 @@
     const summary = currentSession ? Engine.getSessionSummary(currentSession) : null;
     if (summary) {
       resultHeading.textContent = summary.totalQuestions + '문제 훈련 완료';
-      resultScoreText.textContent = '정답률 ' + summary.accuracyText;
+      resultScoreText.textContent = summary.scoreText;
       resultDetailText.textContent =
         '총 ' + summary.totalQuestions + '문제 중 ' + summary.correctCount + '문제를 맞혔습니다.';
       resultSettingsText.textContent = Engine.describeSettings(currentSession.settings);
@@ -1096,7 +1244,11 @@
     question.targetNotes.forEach(function (m) {
       midis.push(m);
     });
-    if (includeAux && question.type === 'single' && question.targetNotes.length > 0) {
+    if (
+      includeAux &&
+      (question.type === 'single' || question.type === 'melody') &&
+      question.targetNotes.length > 0
+    ) {
       const refMidi = Engine.getReferenceNoteForNote(question.targetNotes[0]);
       if (refMidi !== null) {
         midis.push(refMidi);
@@ -1118,7 +1270,7 @@
     const firstQuestion = session.questionHistory[0];
     AudioEngine.preload(collectQuestionMidis(firstQuestion, false));
 
-    // 1번 보조 음원(기준음·스케일)과 2~15번 문항 음원은 백그라운드에서 소량씩 순차 프리로드
+    // 1번 보조 음원(기준음·스케일)과 2~10번 문항 음원은 백그라운드에서 소량씩 순차 프리로드
     const batches = [];
     const firstAux = collectQuestionMidis(firstQuestion, true);
     if (firstAux.length > 0) {
@@ -1196,6 +1348,11 @@
     isAnswerInputLocked = false;
     currentSession = null;
     renderedAnswerLayout = null;
+    melodyInputIds = [];
+    if (melodyInputBar) {
+      melodyInputBar.hidden = true;
+      melodyInputBar.classList.remove('is-correct', 'is-wrong');
+    }
     answerAreaEl.innerHTML = '';
 
     switchView('setup');
@@ -1255,6 +1412,10 @@
       });
     }
   });
+
+  if (btnMelodyBackspace) {
+    btnMelodyBackspace.addEventListener('click', handleMelodyBackspace);
+  }
 
   if (btnQuizBack) {
     btnQuizBack.addEventListener('click', returnToSetup);
@@ -1478,6 +1639,11 @@
       return;
     }
     if (ev.metaKey || ev.ctrlKey || ev.altKey) {
+      return;
+    }
+    if (ev.key === 'Backspace' && melodyInputBar && !melodyInputBar.hidden) {
+      ev.preventDefault();
+      handleMelodyBackspace();
       return;
     }
     const key = ev.key.toLowerCase();
