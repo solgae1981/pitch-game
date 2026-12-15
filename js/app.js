@@ -858,12 +858,13 @@
     }
 
     // 결과 문구를 먼저 갱신한 뒤 동기 클릭 시점에 메시지 영역으로 초점 이동
-    // (보이스오버가 결과만 1회 낭독하고, 다음 문제 음 재생 시 초점이 그 자리에 조용히 유지됨)
+    // (보이스오버가 결과만 1회 낭독하고 '#'을 '숫자기호'로 읽지 않도록 낭독용 표기 사용)
+    const correctAnswerText = result.question.correctAnswerSpoken || result.question.correctAnswer;
     if (result.isCorrect) {
-      setQuizStatus('correct', '정답입니다! ' + result.question.correctAnswer);
+      setQuizStatus('correct', '정답입니다! ' + correctAnswerText);
     } else {
       const suffix = result.question.type === 'chord' ? ' 입니다.' : '입니다.';
-      setQuizStatus('wrong', '오답입니다. 정답은 ' + result.question.correctAnswer + suffix);
+      setQuizStatus('wrong', '오답입니다. 정답은 ' + correctAnswerText + suffix);
     }
     focusQuizStatus();
 
@@ -1019,8 +1020,10 @@
 
       const answerLine = document.createElement('p');
       answerLine.className = 'review-line';
+      const correctAnswerText = q.correctAnswerSpoken || q.correctAnswer;
+      const userAnswerText = q.userAnswerSpoken || q.userAnswer || '미선택';
       answerLine.textContent =
-        '출제 정답: ' + q.correctAnswer + ' · 내가 선택한 답: ' + (q.userAnswer || '미선택');
+        '출제 정답: ' + correctAnswerText + ' · 내가 선택한 답: ' + userAnswerText;
 
       body.appendChild(answerLine);
 
