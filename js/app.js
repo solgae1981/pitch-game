@@ -74,7 +74,7 @@
   const copyEmailStatusEl = document.getElementById('copy-email-status');
 
   const SCALE_STEP_MULTIPLIER = 1.5; // 펼침화음 기본 간격(0.34초)의 1.5배 (0.51초)
-  const MELODY_STEP_MULTIPLIER = 1.7; // 펼침화음 기본 간격(0.34초)의 1.7배 (약 0.58초)
+  const MELODY_STEP_MULTIPLIER = 2.55; // 펼침화음 기본 간격(0.34초)의 2.55배 (기존 0.58초의 1.5배, 약 0.87초)
   const MELODY_NOTE_DURATION_SEC = 0.72;
   const AUDIO_BUTTON_DELAY_MS = 2500; // 모든 기기 공통: 음 재생 버튼 클릭 시 2.5초 지연 후 재생
 
