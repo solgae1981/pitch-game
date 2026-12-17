@@ -1,6 +1,6 @@
 /*
  * 뭔데음감 UI 컨트롤러 (app.js)
- * - 설정 화면, 1~10번 문제 풀이 게임 루프(단음·화음·혼합·연속음 5음), 10문항 복습 리스트 및 문항별 소리 다시 듣기
+ * - 설정 화면, 1~10번 문제 풀이 게임 루프(단음·연속음 3음·연속음 5음·화음), 10문항 복습 리스트 및 문항별 소리 다시 듣기
  * - 로컬 서버 실행 시 하트비트·닫힘 감지·수동 프로그램 종료 연동 (정적 웹 호스팅에서는 자동 비활성)
  * - macOS/iOS 보이스오버 접근성 규칙 준수 (바딩이 콤보상자 규격, hidden 연동, live 상태 안내)
  */
@@ -563,11 +563,12 @@
     quizStatusEl.classList.remove('is-correct', 'is-wrong');
   }
 
-  function updateMelodyInputUI(resultKind) {
+  function updateMelodyInputUI(resultKind, targetQuestion) {
     if (!melodyInputBar || !melodyInputText || !btnMelodyBackspace) {
       return;
     }
-    const question = currentSession ? Engine.getCurrentQuestion(currentSession) : null;
+    const question =
+      targetQuestion || (currentSession ? Engine.getCurrentQuestion(currentSession) : null);
     const isMelodyActive = Boolean(
       question && question.type === 'melody' && !quizView.hidden
     );
@@ -972,7 +973,7 @@
     }
 
     if (result.question.type === 'melody') {
-      updateMelodyInputUI(result.isCorrect ? 'correct' : 'wrong');
+      updateMelodyInputUI(result.isCorrect ? 'correct' : 'wrong', result.question);
     }
 
     // 결과 문구를 먼저 갱신한 뒤 동기 클릭 시점에 메시지 영역으로 초점 이동
@@ -1026,9 +1027,13 @@
 
     const delayMs =
       result.question.type === 'melody'
-        ? result.isCorrect
-          ? 3400
-          : 4800
+        ? (result.question.melodyLength || Engine.MELODY_LENGTH || 5) <= 3
+          ? result.isCorrect
+            ? 2900
+            : 4100
+          : result.isCorrect
+            ? 3400
+            : 4800
         : result.isCorrect
           ? 2350
           : 3250;
@@ -1152,7 +1157,11 @@
       const title = document.createElement('p');
       title.className = 'review-item-title';
       const typeLabel =
-        q.type === 'chord' ? '화음' : q.type === 'melody' ? '연속음 (5음)' : '단음';
+        q.type === 'chord'
+          ? '화음'
+          : q.type === 'melody'
+            ? '연속음 (' + (q.melodyLength || Engine.MELODY_LENGTH || 5) + '음)'
+            : '단음';
       title.textContent = q.index + '번 문제 · ' + typeLabel;
 
       const badge = document.createElement('span');

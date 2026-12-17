@@ -1,7 +1,7 @@
 /*
  * 뭔데음감 출제 풀 및 퀴즈 세션 엔진 (quiz_engine.js)
- * - 음역 구간(MIDI 인덱스 기반 경계 처리), 흰·검은 건반 필터링, 단음·화음·혼합·연속음(5음) 10문항 생성
- * - 화음 4지선다 중복 방지 보기 생성, 멜로디성 5음 시퀀스 생성, 답안 채점 및 점수·문항별 기록(questionHistory) 관리
+ * - 음역 구간(MIDI 인덱스 기반 경계 처리), 흰·검은 건반 필터링, 단음·연속음(3음·5음)·화음 10문항 생성
+ * - 화음 4지선다 중복 방지 보기 생성, 3음 자유 연속음·5음 멜로디성 시퀀스 생성, 답안 채점 및 점수·문항별 기록(questionHistory) 관리
  * - 브라우저 전역(window.QuizEngine) 및 Node.js(module.exports) 겸용
  */
 (function (root, factory) {
@@ -47,14 +47,17 @@
     minNote: 'E2',
     maxNote: 'E5',
     includeAccidentals: false,
-    mode: 'single', // 'single' | 'chord' | 'mixed' | 'melody'
+    mode: 'single', // 'single' | 'melody3' | 'melody5' | 'chord'
     totalQuestions: 10,
   });
 
-  const VALID_MODES = ['single', 'chord', 'mixed', 'melody'];
-  const MELODY_LENGTH = 5;
-  const MELODY_MAX_LEAP_SEMITONES = 7; // 최대 완전5도(7반음) 이내 도약
-  const MELODY_MAX_SPAN_SEMITONES = 12; // 5음 전체 음폭 1옥타브(12반음) 이내 집중
+  const VALID_MODES = ['single', 'melody3', 'melody5', 'chord'];
+  const MELODY_3_LENGTH = 3;
+  const MELODY_3_MAX_LEAP_SEMITONES = 12; // 인접 음 최대 1옥타브(12반음) 간격 이동 허용
+  const MELODY_5_LENGTH = 5;
+  const MELODY_LENGTH = MELODY_5_LENGTH;
+  const MELODY_MAX_LEAP_SEMITONES = 7; // 5음 연속음: 최대 완전5도(7반음) 이내 도약
+  const MELODY_MAX_SPAN_SEMITONES = 12; // 5음 연속음: 전체 음폭 1옥타브(12반음) 이내 집중
   const C_MAJOR_SCALE_INTERVALS = Object.freeze([0, 2, 4, 5, 7, 9, 11, 12]);
 
   // 12반음 메타데이터 (화면 표기 + 보이스오버 낭독용 텍스트 분리)
@@ -273,7 +276,8 @@
           : DEFAULT_SETTINGS.maxNote;
     const matchedPreset = presetById || findRangePresetByNotes(minNote, maxNote);
     const includeAccidentals = Boolean(src.includeAccidentals);
-    const mode = VALID_MODES.indexOf(src.mode) >= 0 ? src.mode : DEFAULT_SETTINGS.mode;
+    const rawMode = src.mode === 'melody' ? 'melody5' : src.mode;
+    const mode = VALID_MODES.indexOf(rawMode) >= 0 ? rawMode : DEFAULT_SETTINGS.mode;
     const totalQuestions =
       typeof src.totalQuestions === 'number' && Number.isFinite(src.totalQuestions) && src.totalQuestions >= 1
         ? Math.min(100, Math.round(src.totalQuestions))
@@ -493,7 +497,7 @@
     const singlePool = buildSingleNotePool(settings);
     const chordPool = buildChordPool(settings);
 
-    if ((settings.mode === 'single' || settings.mode === 'mixed') && singlePool.length < 2) {
+    if (settings.mode === 'single' && singlePool.length < 2) {
       const suggested = suggestValidRange(minMidi, maxMidi, 12);
       return {
         valid: false,
@@ -504,7 +508,10 @@
       };
     }
 
-    if (settings.mode === 'melody' && singlePool.length < 3) {
+    if (
+      (settings.mode === 'melody3' && singlePool.length < 2) ||
+      (settings.mode === 'melody5' && singlePool.length < 3)
+    ) {
       const suggested = suggestValidRange(minMidi, maxMidi, 12);
       return {
         valid: false,
@@ -515,7 +522,7 @@
       };
     }
 
-    if ((settings.mode === 'chord' || settings.mode === 'mixed') && chordPool.length < 1) {
+    if (settings.mode === 'chord' && chordPool.length < 1) {
       const suggested = suggestValidRange(minMidi, maxMidi, 12);
       return {
         valid: false,
@@ -646,6 +653,57 @@
     };
   }
 
+  // 자유 무작위 3음 연속음 생성: 인접 음 최대 1옥타브(12반음) 이동 허용, 동일음 반복 제한 없음, 전체 음폭은 선택 음역 내 자유
+  function generateMelody3Item(singlePool, prevAnswerId, rng) {
+    const random = typeof rng === 'function' ? rng : Math.random;
+
+    function buildOnce() {
+      const firstIndex = Math.floor(random() * singlePool.length);
+      const chosen = [singlePool[firstIndex]];
+
+      for (let step = 1; step < MELODY_3_LENGTH; step += 1) {
+        const prev = chosen[step - 1];
+        const candidates = [];
+        for (let i = 0; i < singlePool.length; i += 1) {
+          const cand = singlePool[i];
+          if (Math.abs(cand.midi - prev.midi) <= MELODY_3_MAX_LEAP_SEMITONES) {
+            candidates.push(cand);
+          }
+        }
+        const source = candidates.length > 0 ? candidates : singlePool;
+        chosen.push(source[Math.floor(random() * source.length)]);
+      }
+
+      const answerIds = chosen.map(function (item) {
+        return item.answerId;
+      });
+      const formatted = formatMelodyAnswer(answerIds);
+
+      return {
+        targetNotes: chosen.map(function (item) {
+          return item.midi;
+        }),
+        targetNoteNames: chosen.map(function (item) {
+          return item.noteName;
+        }),
+        answerIds: answerIds,
+        answerId: answerIds.join(','),
+        label: formatted.label,
+        spoken: formatted.spoken,
+      };
+    }
+
+    let best = null;
+    for (let attempt = 0; attempt < 12; attempt += 1) {
+      const candidate = buildOnce();
+      best = candidate;
+      if (!prevAnswerId || candidate.answerId !== prevAnswerId) {
+        return candidate;
+      }
+    }
+    return best;
+  }
+
   // 멜로디성 5음 시퀀스 생성: 1옥타브(12반음) 음폭 집중 + 순차 진행 위주·최대 5도(7반음) 도약 + 같은 음 3연속 방지
   function generateMelodyItem(singlePool, prevAnswerId, rng) {
     const random = typeof rng === 'function' ? rng : Math.random;
@@ -657,7 +715,7 @@
       let minSeen = chosen[0].midi;
       let maxSeen = chosen[0].midi;
 
-      for (let step = 1; step < MELODY_LENGTH; step += 1) {
+      for (let step = 1; step < MELODY_5_LENGTH; step += 1) {
         const prev = chosen[step - 1];
         const prevPrev = step >= 2 ? chosen[step - 2] : null;
         const blockRepeat = Boolean(prevPrev && prevPrev.midi === prev.midi);
@@ -753,36 +811,20 @@
     return best;
   }
 
-  function buildQuestionTypePlan(mode, totalQuestions, rng) {
+  function buildQuestionTypePlan(mode, totalQuestions) {
     const plan = [];
-    if (mode === 'single') {
-      for (let i = 0; i < totalQuestions; i += 1) {
-        plan.push('single');
-      }
-      return plan;
+    const targetType =
+      mode === 'chord'
+        ? 'chord'
+        : mode === 'melody3'
+          ? 'melody3'
+          : mode === 'melody5'
+            ? 'melody5'
+            : 'single';
+    for (let i = 0; i < totalQuestions; i += 1) {
+      plan.push(targetType);
     }
-    if (mode === 'chord') {
-      for (let i = 0; i < totalQuestions; i += 1) {
-        plan.push('chord');
-      }
-      return plan;
-    }
-    if (mode === 'melody') {
-      for (let i = 0; i < totalQuestions; i += 1) {
-        plan.push('melody');
-      }
-      return plan;
-    }
-    // mixed: 단음과 화음을 균형 있게 절반씩 섞어 출제
-    const chordCount = Math.floor(totalQuestions / 2);
-    const singleCount = totalQuestions - chordCount;
-    for (let i = 0; i < singleCount; i += 1) {
-      plan.push('single');
-    }
-    for (let i = 0; i < chordCount; i += 1) {
-      plan.push('chord');
-    }
-    return shuffleArray(plan, rng);
+    return plan;
   }
 
   function generateQuestions(rawSettings, rng) {
@@ -795,7 +837,7 @@
     const singlePool = buildSingleNotePool(settings);
     const chordPool = buildChordPool(settings);
     const chordCatalog = buildChordCatalog(settings.includeAccidentals);
-    const typePlan = buildQuestionTypePlan(settings.mode, settings.totalQuestions, rng);
+    const typePlan = buildQuestionTypePlan(settings.mode, settings.totalQuestions);
 
     const questions = [];
     let prevSingleAnswerId = null;
@@ -820,13 +862,17 @@
           userAnswer: null,
           isCorrect: null,
         });
-      } else if (qType === 'melody') {
-        const pickedMelody = generateMelodyItem(singlePool, prevMelodyAnswerId, rng);
+      } else if (qType === 'melody3' || qType === 'melody5') {
+        const melodyLen = qType === 'melody3' ? MELODY_3_LENGTH : MELODY_5_LENGTH;
+        const pickedMelody =
+          qType === 'melody3'
+            ? generateMelody3Item(singlePool, prevMelodyAnswerId, rng)
+            : generateMelodyItem(singlePool, prevMelodyAnswerId, rng);
         prevMelodyAnswerId = pickedMelody.answerId;
         questions.push({
           index: i + 1,
           type: 'melody',
-          melodyLength: MELODY_LENGTH,
+          melodyLength: melodyLen,
           targetNotes: pickedMelody.targetNotes.slice(),
           targetNoteNames: pickedMelody.targetNoteNames.slice(),
           correctAnswerIds: pickedMelody.answerIds.slice(),
@@ -1034,9 +1080,9 @@
     const keyText = settings.includeAccidentals ? '검은 건반 포함(12음)' : '흰 건반만(7음)';
     const modeMap = {
       single: '단음만',
+      melody3: '연속음 (3음)',
+      melody5: '연속음 (5음)',
       chord: '화음만',
-      mixed: '단음 + 화음 혼합',
-      melody: '연속음 (5음)',
     };
     return (
       rangeText +
@@ -1059,6 +1105,8 @@
     SELECTABLE_MAX_MIDI: SELECTABLE_MAX_MIDI,
     PITCH_CLASSES: PITCH_CLASSES,
     CHORD_QUALITIES: CHORD_QUALITIES,
+    MELODY_3_LENGTH: MELODY_3_LENGTH,
+    MELODY_5_LENGTH: MELODY_5_LENGTH,
     MELODY_LENGTH: MELODY_LENGTH,
     C_MAJOR_SCALE_INTERVALS: C_MAJOR_SCALE_INTERVALS,
     noteNameToMidi: noteNameToMidi,
