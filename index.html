@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0e1118">
-  <meta name="app-version" content="v1.6">
-  <meta name="description" content="설정한 음역과 건반 조건에 따라 단음, 연속음(3음·5음), 화음을 10문제씩 청음 훈련하는 반응형 웹앱">
+  <meta name="app-version" content="v1.7">
+  <meta name="description" content="설정한 음역과 건반 조건에 따라 단음·연속음(2·3·5음)과 2·3·4화음(객관식·주관식)을 10문제씩 청음 훈련하는 반응형 웹앱">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -13,7 +13,7 @@
   <title>뭔데음감 - 청음 훈련 웹앱</title>
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./styles.css?v=1.6">
+  <link rel="stylesheet" href="./styles.css?v=1.7">
 </head>
 <body>
   <main class="app">
@@ -66,6 +66,9 @@
         <button type="button" id="btn-open-guide" class="action-btn action-btn--secondary">
           사용방법 및 앱 소개
         </button>
+        <button type="button" id="btn-solgae-apps" class="action-btn action-btn--secondary">
+          다른 프로그램들
+        </button>
       </div>
 
       <div class="setup-pickers" role="presentation">
@@ -76,29 +79,29 @@
             class="picker-trigger"
             aria-expanded="false"
             aria-controls="range-picker-panel"
-          >음역대: 통기타 음역대 (E2 ~ E5)</button>
+          >음역대 설정: 통기타 음역대</button>
           <div id="range-picker-panel" class="picker-panel" role="presentation" hidden>
             <button
               type="button"
               class="picker-option is-selected"
               data-value="guitar"
-              data-short-label="통기타 음역대 (E2 ~ E5)"
+              data-short-label="통기타 음역대"
               aria-pressed="true"
-            >통기타 음역대 · E2 ~ E5 (중저음~중고음)</button>
+            >통기타 음역대</button>
             <button
               type="button"
               class="picker-option"
               data-value="violin"
-              data-short-label="바이올린 음역대 (G3 ~ E6)"
+              data-short-label="바이올린 음역대"
               aria-pressed="false"
-            >바이올린 음역대 · G3 ~ E6 (중음~고음)</button>
+            >바이올린 음역대</button>
             <button
               type="button"
               class="picker-option"
               data-value="piano"
-              data-short-label="피아노 음역대 (C2 ~ C7)"
+              data-short-label="피아노 음역대"
               aria-pressed="false"
-            >피아노 음역대 · C2 ~ C7 (실용 5옥타브)</button>
+            >피아노 음역대</button>
           </div>
         </div>
 
@@ -109,24 +112,47 @@
             class="picker-trigger"
             aria-expanded="false"
             aria-controls="key-picker-panel"
-          >건반 범위: 흰 건반만 (7음)</button>
+          >건반 범위: 흰 건반만</button>
           <div id="key-picker-panel" class="picker-panel" role="presentation" hidden>
             <button
               type="button"
               class="picker-option is-selected"
               data-value="white"
-              data-short-label="흰 건반만 (7음)"
+              data-short-label="흰 건반만"
               aria-pressed="true"
-            >흰 건반만 · 자연음 7개 (도~시)</button>
+            >흰 건반만</button>
             <button
               type="button"
               class="picker-option"
               data-value="all"
-              data-short-label="검은 건반 포함 (12음)"
+              data-short-label="검은 건반 포함"
               aria-pressed="false"
-            >검은 건반 포함 · 임시표 포함 12음</button>
+            >검은 건반 포함</button>
           </div>
         </div>
+
+        <fieldset id="category-radio-group" class="category-radio-group">
+          <legend class="sr-only">문제 유형</legend>
+          <label class="category-radio-option is-checked" for="radio-category-single">
+            <input
+              type="radio"
+              id="radio-category-single"
+              name="mode-category"
+              value="single"
+              checked
+            >
+            <span>단음 문제</span>
+          </label>
+          <label class="category-radio-option" for="radio-category-chord">
+            <input
+              type="radio"
+              id="radio-category-chord"
+              name="mode-category"
+              value="chord"
+            >
+            <span>화음 문제</span>
+          </label>
+        </fieldset>
 
         <div class="picker-wrap" role="presentation">
           <button
@@ -143,37 +169,47 @@
               data-value="single"
               data-short-label="단음만"
               aria-pressed="true"
-            >단음만 · 음 이름 맞추기</button>
+            >단음만</button>
+            <button
+              type="button"
+              class="picker-option"
+              data-value="melody2"
+              data-short-label="연속음(2음)"
+              aria-pressed="false"
+            >연속음(2음)</button>
             <button
               type="button"
               class="picker-option"
               data-value="melody3"
-              data-short-label="연속음 (3음)"
+              data-short-label="연속음(3음)"
               aria-pressed="false"
-            >연속음 (3음) · 3개 음 이어 듣기</button>
+            >연속음(3음)</button>
             <button
               type="button"
               class="picker-option"
               data-value="melody5"
-              data-short-label="연속음 (5음)"
+              data-short-label="연속음(5음)"
               aria-pressed="false"
-            >연속음 (5음) · 5개 음 이어 듣기</button>
-            <button
-              type="button"
-              class="picker-option"
-              data-value="chord"
-              data-short-label="화음만"
-              aria-pressed="false"
-            >화음만 · 장·단3화음 4지선다</button>
+            >연속음(5음)</button>
           </div>
         </div>
       </div>
 
-      <p id="update-notice" class="update-notice">업데이트 공지사항 (26. 12. 17.)
-문제 방식에 연속음 3음 추가.
-문제 방식의 항목 구성 변경.</p>
+      <p id="update-notice" class="update-notice">업데이트 공지사항(26. 12. 20.)
+단음 문제와 화음 문제를 라디오버튼으로 선택하도록 변경함(선택에 따라서 이어지는 세부선택 항목이 변경됨)
+단음 문제에 문제 방식 추가.
+화음 문제에 문제 방식 추가.
+화음 문제에서 각 성부의 음역대를 설정함.
+'다른 프로그램들' 버튼의 위치 변경.</p>
 
       <div class="start-block" role="presentation">
+        <p
+          id="setup-validation-message"
+          class="validation-note"
+          role="alert"
+          tabindex="-1"
+          hidden
+        ></p>
         <button type="button" id="btn-start-game" class="action-btn action-btn--primary">
           게임 시작 (10문제)
         </button>
@@ -187,17 +223,14 @@
         <button type="button" id="btn-close-guide-top" class="action-btn action-btn--primary">
           닫기
         </button>
-        <button type="button" id="btn-solgae-apps" class="action-btn action-btn--subtle">
-          솔개의 공방 프로그램들
-        </button>
-        <p class="guide-meta">기준 버전: v1.6 (2026년 12월 17일)</p>
+        <p class="guide-meta">기준 버전: v1.7 (2026년 12월 20일)</p>
         <p class="guide-lead">본 프로그램은 '솔개의 공방'에서 제작했습니다. 교육과 학습 목적으로 자유로운 사용이 가능합니다.</p>
       </div>
 
       <div class="guide-block" role="presentation">
         <h3 class="guide-section-title">1. 프로그램 소개</h3>
-        <p class="guide-text">뭔데음감은 사용자가 선택한 음역대와 건반 범위, 문제 방식에 따라 단음, 연속음(3음·5음), 화음을 무작위로 10문제 출제하고, 즉시 판정과 문항별 복습을 통해 음감을 기르는 청음 훈련 웹앱입니다.</p>
-        <p class="guide-text">스마트폰 터치 환경과 아이폰·맥 보이스오버(VoiceOver) 음성 낭독 환경 모두에서 끊김 없이 조작할 수 있도록 펼침형 버튼 선택 상자와 큰 버튼 중심으로 구성했으며, 실제 그랜드 피아노 음원(Salamander Grand Piano, CC BY 3.0)을 사용합니다.</p>
+        <p class="guide-text">뭔데음감은 사용자가 선택한 음역대와 건반 범위, 문제 유형 및 문제 방식에 따라 단음·연속음(2·3·5음)과 2화음·3화음·4화음(객관식·주관식)을 무작위로 10문제 출제하고, 즉시 판정과 문항별 복습을 통해 음감을 기르는 청음 훈련 웹앱입니다.</p>
+        <p class="guide-text">스마트폰 터치 환경과 아이폰·맥 보이스오버(VoiceOver) 음성 낭독 환경 모두에서 끊김 없이 조작할 수 있도록 펼침형 버튼 선택 상자와 라디오 버튼, 큰 버튼 중심으로 구성했으며, 실제 그랜드 피아노 음원(Salamander Grand Piano, CC BY 3.0)을 사용합니다.</p>
       </div>
 
       <div class="guide-block" role="presentation">
@@ -212,7 +245,7 @@
 
       <div class="guide-block" role="presentation">
         <h3 class="guide-section-title">3. 훈련 설정 방법 (설정 화면)</h3>
-        <p class="guide-text">설정 화면에는 음역대, 건반 범위, 문제 방식 세 가지 선택 버튼이 현재 설정값과 함께 표시됩니다. 변경이 필요 없으면 세 버튼을 지나 바로 '게임 시작 (10문제)' 버튼을 누를 수 있고, 바꾸고 싶은 항목만 눌러 선택지를 펼친 뒤 원하는 조건을 고르면 됩니다.</p>
+        <p class="guide-text">설정 화면에는 음역대 설정, 건반 범위, 문제 유형(단음 문제 / 화음 문제 라디오버튼), 문제 방식 순서로 항목이 배치되어 있습니다. 문제 유형 라디오버튼에서 단음 문제 또는 화음 문제를 고르면 아래 문제 방식 선택 상자의 항목이 그에 맞게 자동으로 바뀝니다.</p>
 
         <p class="guide-subhead">음역대 설정 (악기 기준 3종):</p>
         <ul class="guide-list">
@@ -224,16 +257,31 @@
 
         <p class="guide-subhead">건반 범위 설정:</p>
         <ul class="guide-list">
-          <li>흰 건반만 (기본값): 자연음 7개(도, 레, 미, 파, 솔, 라, 시)와 자연음으로 구성된 장·단3화음 6종이 출제됩니다.</li>
-          <li>검은 건반 포함: 임시표(#)를 포함한 12음과 전조 장·단3화음 24종이 출제됩니다.</li>
+          <li>흰 건반만 (기본값): 자연음 7개(도, 레, 미, 파, 솔, 라, 시)와 흰 건반 구성음만으로 만들 수 있는 2·3·4화음이 출제됩니다. (3화음 종류 객관식에서 어그먼트는 비활성화되어 표시됩니다.)</li>
+          <li>검은 건반 포함: 임시표(#)를 포함한 12음과 어그먼트를 포함한 전조 2·3·4화음이 출제됩니다.</li>
         </ul>
 
-        <p class="guide-subhead">문제 방식 설정:</p>
+        <p class="guide-subhead">문제 방식 설정 (단음 문제 4종):</p>
         <ul class="guide-list">
           <li>단음만 (기본값): 한 번에 한 음씩 10문제가 출제됩니다.</li>
-          <li>연속음 (3음): 최대 1옥타브 간격까지 자유롭게 이동하는 3개 음이 차례대로 들리며 총 10문제 출제됩니다.</li>
-          <li>연속음 (5음): 자연스러운 음정 흐름으로 이어지는 5개 음이 차례대로 들리며 총 10문제 출제됩니다.</li>
-          <li>화음만: 장3화음과 단3화음이 4지선다 객관식으로 10문제 출제됩니다.</li>
+          <li>연속음(2음): 최대 1옥타브 간격까지 자유롭게 이동하는 2개 음이 차례대로 들립니다.</li>
+          <li>연속음(3음): 최대 1옥타브 간격까지 자유롭게 이동하는 3개 음이 차례대로 들립니다.</li>
+          <li>연속음(5음): 자연스러운 음정 흐름으로 이어지는 5개 음이 차례대로 들립니다.</li>
+        </ul>
+
+        <p class="guide-subhead">문제 방식 설정 (화음 문제 8종):</p>
+        <ul class="guide-list">
+          <li>화음 문제는 통기타 또는 피아노 음역대에서만 출제됩니다(바이올린 음역대에서는 출제 제한 안내가 표시됩니다).</li>
+          <li>2화음(객관식·주관식)은 청취 편의를 위해 항상 통기타 음역대(E2 ~ E5) 기준으로 출제됩니다.</li>
+          <li>3화음·4화음은 베이스를 4옥타브 레(D4) 이하로 배치하며, 통기타 음역에서는 밀집·개방 위치를 모두 허용하고 피아노 음역에서는 베이스와 위 성부 간격 완전5도 이상의 개방 위치로 출제합니다.</li>
+          <li>2화음(객관식): 완전8도 이내 12종 음정(단2도~완전8도, 증4도(감5도) 포함)을 4지선다로 맞힙니다.</li>
+          <li>2화음(주관식): 동시에 울리는 2개 구성음을 순서와 무관하게 음 이름 버튼으로 선택합니다.</li>
+          <li>3화음(종류 객관식): 메이저, 마이너, 어그먼트, 디미니쉬 중 화음 종류를 선택합니다.</li>
+          <li>3화음(코드 객관식): 근음과 종류가 결합된 코드명(예: C major, D minor)을 4지선다로 맞힙니다.</li>
+          <li>3화음(주관식): 3화음의 3개 구성음을 순서와 무관하게 음 이름 버튼으로 선택합니다.</li>
+          <li>4화음(종류 객관식): 메이저 세븐, 세븐, 마이너 세븐, 마이너 세븐 플랫 파이브 중 화음 종류를 선택합니다.</li>
+          <li>4화음(코드 객관식): 근음과 4화음 종류가 결합된 코드명을 4지선다로 맞힙니다.</li>
+          <li>4화음(주관식): 4화음의 4개 구성음을 순서와 무관하게 음 이름 버튼으로 선택합니다.</li>
         </ul>
       </div>
 
@@ -244,17 +292,18 @@
         <ul class="guide-list">
           <li>새 문제가 나오면 피아노 소리가 자동으로 재생됩니다.</li>
           <li>'문제 다시 듣기', '기준음 듣기', '스케일 듣기', '펼침화음 듣기' 등 소리 재생 버튼을 누르면 보이스오버 버튼 낭독과 음이 겹치지 않도록 2.5초 뒤에 소리가 재생됩니다.</li>
-          <li>'문제 다시 듣기': 현재 출제된 단음, 3개·5개 연속음 또는 동시 화음을 다시 들려줍니다.</li>
-          <li>'기준음 듣기': 단음 및 연속음 문제에서 나타나며, 출제된 음(연속음은 첫 음)의 바로 아래 도(C) 음을 들려줍니다. 해당 음이 도(C)인 경우에는 그 도 음을 그대로 들려줍니다.</li>
-          <li>'스케일 듣기': 단음 및 연속음 문제에서 나타나며, 출제된 음(연속음은 첫 음)이 속한 옥타브의 C 장음계 8음(도, 레, 미, 파, 솔, 라, 시, 윗 도)을 건반 범위 설정과 관계없이 차례대로 들려줍니다.</li>
-          <li>'펼침화음 듣기': 화음 문제에서만 나타나며, 화음 구성음을 낮은 음부터 차례대로 펼쳐 들려줍니다.</li>
+          <li>'문제 다시 듣기': 현재 출제된 단음, 연속음(2·3·5음) 또는 동시 화음을 다시 들려줍니다.</li>
+          <li>'기준음 듣기': 단음, 연속음 및 화음 주관식 문제에서 나타나며, 출제된 음(연속음은 첫 음, 화음은 가장 낮은 음)의 바로 아래 도(C) 음을 들려줍니다.</li>
+          <li>'스케일 듣기': 단음, 연속음 및 화음 주관식 문제에서 나타나며, 해당 음이 속한 옥타브의 C 장음계 8음을 차례대로 들려줍니다.</li>
+          <li>'펼침화음 듣기': 모든 화음 문제에서 나타나며, 화음 구성음을 낮은 음부터 차례대로 펼쳐 들려줍니다.</li>
         </ul>
 
         <p class="guide-subhead">답안 선택 및 채점:</p>
         <ul class="guide-list">
-          <li>단음 문제: 7개(흰 건반만) 또는 12개(검은 건반 포함)의 음 이름 버튼 중 정답을 선택합니다. 각 버튼에는 계이름(도~시)과 영문 음이름(C~B)이 함께 표기됩니다.</li>
-          <li>화음 문제: 4개의 코드 보기(예: C major, A minor) 중 정답을 선택합니다.</li>
-          <li>연속음 (3음·5음) 문제: 들려준 3개 또는 5개 음을 음 이름 버튼에서 순서대로 선택합니다. 입력 도중 실수하면 '한 음 지우기' 버튼으로 직전 음을 지울 수 있으며, 마지막 음을 선택하는 즉시 채점됩니다.</li>
+          <li>단음 문제: 7개(흰 건반만) 또는 12개(검은 건반 포함)의 음 이름 버튼 중 정답을 선택합니다.</li>
+          <li>연속음(2·3·5음) 문제: 들려준 음을 음 이름 버튼에서 순서대로 선택합니다.</li>
+          <li>화음 객관식 문제: 음정, 화음 종류, 또는 코드명 4개 보기 중 정답을 선택합니다.</li>
+          <li>화음 주관식(2·3·4화음) 문제: 구성음을 순서와 무관하게 모두 선택하면 자동 채점됩니다. 같은 음은 중복 선택되지 않으며, '한 음 지우기' 버튼으로 직전 선택을 취소할 수 있습니다.</li>
           <li>답안 채점 직후에는 중복 입력을 막기 위해 버튼이 잠시 잠기며, 정답·오답 효과음과 함께 결과가 안내된 뒤 자동으로 다음 문제로 넘어갑니다.</li>
           <li>결과는 100점 만점 기준 점수(1문제당 10점)로 표시됩니다.</li>
         </ul>
@@ -294,10 +343,10 @@
         <p class="guide-text">컴퓨터에서 문제를 풀 때 아래 단축키를 사용할 수 있습니다.</p>
         <ul class="guide-list">
           <li>R: 문제 다시 듣기</li>
-          <li>C: 기준음 듣기 (단음·연속음 문제에서 동작)</li>
-          <li>S: 스케일 듣기 (단음·연속음 문제에서 동작)</li>
-          <li>A: 펼침화음 듣기 (화음 문제에서만 동작)</li>
-          <li>Backspace: 한 음 지우기 (연속음 문제 입력 중 동작)</li>
+          <li>C: 기준음 듣기 (단음·연속음·화음 주관식 문제에서 동작)</li>
+          <li>S: 스케일 듣기 (단음·연속음·화음 주관식 문제에서 동작)</li>
+          <li>A: 펼침화음 듣기 (화음 문제에서 동작)</li>
+          <li>Backspace: 한 음 지우기 (연속음·화음 주관식 입력 중 동작)</li>
         </ul>
       </div>
 
@@ -444,7 +493,7 @@
   </main>
 
   <script src="./js/piano_audio.js"></script>
-  <script src="./js/quiz_engine.js?v=1.6"></script>
-  <script src="./js/app.js?v=1.6a"></script>
+  <script src="./js/quiz_engine.js?v=1.7"></script>
+  <script src="./js/app.js?v=1.7"></script>
 </body>
 </html>

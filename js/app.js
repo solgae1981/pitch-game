@@ -28,6 +28,8 @@
   const rangePickerPanel = document.getElementById('range-picker-panel');
   const keyPickerTrigger = document.getElementById('key-picker-trigger');
   const keyPickerPanel = document.getElementById('key-picker-panel');
+  const radioCategorySingle = document.getElementById('radio-category-single');
+  const radioCategoryChord = document.getElementById('radio-category-chord');
   const modePickerTrigger = document.getElementById('mode-picker-trigger');
   const modePickerPanel = document.getElementById('mode-picker-panel');
   const btnSolgaeApps = document.getElementById('btn-solgae-apps');
@@ -35,6 +37,7 @@
   const btnCloseGuideTop = document.getElementById('btn-close-guide-top');
   const btnCloseGuide = document.getElementById('btn-close-guide');
 
+  const setupValidationMessage = document.getElementById('setup-validation-message');
   const btnStartGame = document.getElementById('btn-start-game');
 
   const btnQuizBack = document.getElementById('btn-quiz-back');
@@ -74,8 +77,8 @@
   const copyEmailStatusEl = document.getElementById('copy-email-status');
 
   const SCALE_STEP_MULTIPLIER = 1.5; // 펼침화음 기본 간격(0.34초)의 1.5배 (0.51초)
-  const MELODY_STEP_MULTIPLIER = 2.55; // 펼침화음 기본 간격(0.34초)의 2.55배 (기존 0.58초의 1.5배, 약 0.87초)
-  const MELODY_NOTE_DURATION_SEC = 0.72;
+  const MELODY_NOTE_DURATION_SEC = 1.08; // 연속음 앞선 음 유지시간 (기존 0.72초의 1.5배, 마지막 음은 1.25초 유지)
+  const MELODY_STEP_SEC = 1.08; // 연속음 음 시작 간격 (유지시간과 맞춰 무음 공백·음 겹침 최소화)
   const AUDIO_BUTTON_DELAY_MS = 2500; // 모든 기기 공통: 음 재생 버튼 클릭 시 2.5초 지연 후 재생
 
   // 앱 상태
@@ -84,8 +87,14 @@
     minNote: Engine.DEFAULT_SETTINGS.minNote,
     maxNote: Engine.DEFAULT_SETTINGS.maxNote,
     includeAccidentals: Engine.DEFAULT_SETTINGS.includeAccidentals,
+    modeCategory: Engine.DEFAULT_SETTINGS.modeCategory,
     mode: Engine.DEFAULT_SETTINGS.mode,
     totalQuestions: Engine.DEFAULT_SETTINGS.totalQuestions,
+  };
+
+  const lastModeByCategory = {
+    single: 'single',
+    chord: 'interval_mc',
   };
 
   let currentSession = null;
@@ -231,7 +240,7 @@
       }
     }
 
-    options.forEach(function (btn) {
+    function bindOptionButton(btn) {
       btn.disabled = isDisabled;
       btn.addEventListener('click', function () {
         const nextVal = String(btn.getAttribute('data-value') || '');
@@ -242,7 +251,28 @@
           onSelect(nextVal, shortLabel);
         }
       });
-    });
+    }
+
+    function setOptions(items, nextVal) {
+      setOpen(false, false);
+      panel.innerHTML = '';
+      const nextList = Array.isArray(items) ? items : [];
+      options = nextList.map(function (item) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'picker-option';
+        btn.setAttribute('data-value', String(item.value));
+        btn.setAttribute('data-short-label', String(item.shortLabel || item.label));
+        btn.setAttribute('aria-pressed', 'false');
+        btn.textContent = String(item.label);
+        bindOptionButton(btn);
+        panel.appendChild(btn);
+        return btn;
+      });
+      setValue(nextVal !== undefined ? nextVal : currentValue);
+    }
+
+    options.forEach(bindOptionButton);
 
     trigger.addEventListener('click', function () {
       setOpen(!isOpen(), true);
@@ -291,6 +321,7 @@
         return currentValue;
       },
       setValue: setValue,
+      setOptions: setOptions,
       isOpen: isOpen,
       setOpen: setOpen,
       contains: function (node) {
@@ -306,7 +337,7 @@
   const rangePicker = createDisclosurePicker({
     trigger: rangePickerTrigger,
     panel: rangePickerPanel,
-    prefixLabel: '음역대',
+    prefixLabel: '음역대 설정',
     initialValue: settings.rangePresetId,
     onSelect: function (val) {
       const preset = Engine.getRangePresetById(val);
@@ -337,9 +368,59 @@
     initialValue: settings.mode,
     onSelect: function (val) {
       settings.mode = val;
+      lastModeByCategory[settings.modeCategory] = val;
       renderSetupState();
     },
   });
+
+  let renderedModeCategory = null;
+
+  function syncCategoryAndModePicker(category) {
+    const nextCategory = category === 'chord' ? 'chord' : 'single';
+    settings.modeCategory = nextCategory;
+
+    [radioCategorySingle, radioCategoryChord].forEach(function (radio) {
+      if (!radio) {
+        return;
+      }
+      const checked = radio.value === nextCategory;
+      radio.checked = checked;
+      if (radio.parentElement) {
+        radio.parentElement.classList.toggle('is-checked', checked);
+      }
+    });
+
+    const modes = Engine.getModesByCategory(nextCategory);
+    const hasCurrent = modes.some(function (m) {
+      return m.id === settings.mode;
+    });
+    if (!hasCurrent) {
+      const saved = lastModeByCategory[nextCategory];
+      const hasSaved = modes.some(function (m) {
+        return m.id === saved;
+      });
+      settings.mode = hasSaved ? saved : modes[0].id;
+    }
+    lastModeByCategory[nextCategory] = settings.mode;
+
+    if (modePicker) {
+      if (renderedModeCategory !== nextCategory) {
+        renderedModeCategory = nextCategory;
+        modePicker.setOptions(
+          modes.map(function (m) {
+            return {
+              value: m.id,
+              label: m.label,
+              shortLabel: m.label,
+            };
+          }),
+          settings.mode
+        );
+      } else {
+        modePicker.setValue(settings.mode);
+      }
+    }
+  }
 
   function renderSetupState() {
     if (rangePicker && settings.rangePresetId) {
@@ -348,12 +429,24 @@
     if (keyPicker) {
       keyPicker.setValue(settings.includeAccidentals ? 'all' : 'white');
     }
-    if (modePicker) {
-      modePicker.setValue(settings.mode);
-    }
+    syncCategoryAndModePicker(settings.modeCategory);
     btnStartGame.textContent = '게임 시작 (' + settings.totalQuestions + '문제)';
     const check = Engine.validateSettings(settings);
-    btnStartGame.disabled = !check.valid;
+    if (setupValidationMessage) {
+      if (!check.valid && check.message) {
+        setupValidationMessage.textContent = check.message;
+        setupValidationMessage.hidden = false;
+      } else {
+        setupValidationMessage.textContent = '';
+        setupValidationMessage.hidden = true;
+      }
+    }
+    btnStartGame.disabled = false;
+    if (check.valid) {
+      btnStartGame.removeAttribute('aria-disabled');
+    } else {
+      btnStartGame.setAttribute('aria-disabled', 'true');
+    }
   }
 
   const SOLGAE_APPS_SCRIPT_URL = 'https://solgae1981.github.io/solgae-apps/showcase.js?v=1.3.0';
@@ -492,10 +585,10 @@
     }
     if (appsReturnView === 'guide') {
       switchView('guide');
-      focusAfterViewSwitch(btnSolgaeApps || guideHeading);
+      focusAfterViewSwitch(guideHeading);
     } else {
       switchView('setup');
-      focusAfterViewSwitch(btnOpenGuide || rangePickerTrigger);
+      focusAfterViewSwitch(btnSolgaeApps || btnOpenGuide || rangePickerTrigger);
     }
   }
 
@@ -563,25 +656,70 @@
     quizStatusEl.classList.remove('is-correct', 'is-wrong');
   }
 
+  function isMultiNoteInput(question) {
+    return Boolean(
+      question &&
+        (question.inputKind === 'note_sequence' ||
+          question.inputKind === 'note_set' ||
+          question.type === 'melody')
+    );
+  }
+
+  function getRequiredNoteCount(question) {
+    return (
+      (question && (question.requiredNoteCount || question.melodyLength)) ||
+      Engine.MELODY_LENGTH ||
+      5
+    );
+  }
+
+  function supportsNoteAuxForQuestion(question) {
+    if (!question) {
+      return false;
+    }
+    if (typeof question.supportsAuxNotes === 'boolean') {
+      return question.supportsAuxNotes;
+    }
+    return question.type === 'single' || question.type === 'melody';
+  }
+
+  function supportsArpeggioForQuestion(question) {
+    if (!question) {
+      return false;
+    }
+    if (typeof question.supportsArpeggio === 'boolean') {
+      return question.supportsArpeggio;
+    }
+    return question.type === 'chord';
+  }
+
+  function syncNoteSetPickedVisuals(question) {
+    const isNoteSet = Boolean(question && question.inputKind === 'note_set');
+    const noteBtns = answerAreaEl.querySelectorAll('button.note-btn');
+    noteBtns.forEach(function (btn) {
+      const id = btn.getAttribute('data-answer-id');
+      const picked = isNoteSet && melodyInputIds.indexOf(id) >= 0;
+      btn.classList.toggle('is-picked', picked);
+    });
+  }
+
   function updateMelodyInputUI(resultKind, targetQuestion) {
     if (!melodyInputBar || !melodyInputText || !btnMelodyBackspace) {
       return;
     }
     const question =
       targetQuestion || (currentSession ? Engine.getCurrentQuestion(currentSession) : null);
-    const isMelodyActive = Boolean(
-      question && question.type === 'melody' && !quizView.hidden
-    );
+    const isMultiActive = Boolean(isMultiNoteInput(question) && !quizView.hidden);
     const keepVisibleForResult = Boolean(resultKind === 'correct' || resultKind === 'wrong');
 
-    if (!isMelodyActive && !keepVisibleForResult) {
+    if (!isMultiActive && !keepVisibleForResult) {
       melodyInputBar.hidden = true;
       melodyInputBar.classList.remove('is-correct', 'is-wrong');
       return;
     }
 
-    const targetLength =
-      (question && question.melodyLength) || Engine.MELODY_LENGTH || 5;
+    const targetLength = getRequiredNoteCount(question);
+    const isNoteSet = Boolean(question && question.inputKind === 'note_set');
     melodyInputBar.hidden = false;
     melodyInputBar.classList.remove('is-correct', 'is-wrong');
     if (resultKind === 'correct') {
@@ -591,8 +729,9 @@
     }
 
     if (melodyInputIds.length === 0) {
-      melodyInputText.textContent =
-        '입력 현황 (0 / ' + targetLength + '): 음을 차례대로 선택하세요.';
+      melodyInputText.textContent = isNoteSet
+        ? '입력 현황 (0 / ' + targetLength + '): 구성음을 선택하세요.'
+        : '입력 현황 (0 / ' + targetLength + '): 음을 차례대로 선택하세요.';
     } else {
       const formatted = Engine.formatMelodyAnswer(melodyInputIds);
       melodyInputText.textContent =
@@ -610,6 +749,7 @@
       'aria-disabled',
       isLocked || melodyInputIds.length === 0 ? 'true' : 'false'
     );
+    syncNoteSetPickedVisuals(question);
   }
 
   function handleMelodyBackspace() {
@@ -623,7 +763,7 @@
       return;
     }
     const question = Engine.getCurrentQuestion(currentSession);
-    if (!question || question.type !== 'melody') {
+    if (!isMultiNoteInput(question)) {
       return;
     }
     melodyInputIds.pop();
@@ -696,7 +836,7 @@
         AudioEngine.playNotes(question.targetNotes, {
           mode: 'arpeggio',
           preserveOrder: true,
-          stepMultiplier: MELODY_STEP_MULTIPLIER,
+          stepSec: MELODY_STEP_SEC,
           durationSec: MELODY_NOTE_DURATION_SEC,
         });
         return;
@@ -707,7 +847,7 @@
     });
   }
 
-  // 단음·연속음 보조 기능: 출제 음(연속음은 첫 음)의 바로 아래 도(C) 기준음 1음을 재생 (초점·상태 문구 비변경)
+  // 단음·연속음·화음 주관식 보조 기능: 출제 음(연속음·화음은 첫/가장 낮은 음)의 바로 아래 도(C) 기준음 1음을 재생 (초점·상태 문구 비변경)
   function playReferenceNote(options) {
     if (!currentSession || currentSession.isFinished || isTransitioning) {
       return;
@@ -715,7 +855,7 @@
     const question = Engine.getCurrentQuestion(currentSession);
     if (
       !question ||
-      (question.type !== 'single' && question.type !== 'melody') ||
+      !supportsNoteAuxForQuestion(question) ||
       !question.targetNotes ||
       question.targetNotes.length === 0
     ) {
@@ -732,7 +872,7 @@
     });
   }
 
-  // 단음·연속음 보조 기능: 출제 음(연속음은 첫 음)이 속한 옥타브의 C 장음계 8음을 순차 재생 (초점·상태 문구 비변경)
+  // 단음·연속음·화음 주관식 보조 기능: 출제 음(연속음·화음은 첫/가장 낮은 음)이 속한 옥타브의 C 장음계 8음을 순차 재생 (초점·상태 문구 비변경)
   function playCurrentScale(options) {
     if (!currentSession || currentSession.isFinished || isTransitioning) {
       return;
@@ -740,7 +880,7 @@
     const question = Engine.getCurrentQuestion(currentSession);
     if (
       !question ||
-      (question.type !== 'single' && question.type !== 'melody') ||
+      !supportsNoteAuxForQuestion(question) ||
       !question.targetNotes ||
       question.targetNotes.length === 0
     ) {
@@ -760,7 +900,14 @@
   }
 
   function renderAnswerButtons(question) {
-    if (question.type === 'single' || question.type === 'melody') {
+    const usesNoteGrid =
+      question.inputKind === 'single_note' ||
+      question.inputKind === 'note_sequence' ||
+      question.inputKind === 'note_set' ||
+      question.type === 'single' ||
+      question.type === 'melody';
+
+    if (usesNoteGrid) {
       const layoutKey = currentSession.settings.includeAccidentals ? 'note-all' : 'note-white';
       const choices = Engine.getSingleNoteChoices(currentSession.settings.includeAccidentals);
       const existingButtons =
@@ -772,7 +919,8 @@
         existingButtons.forEach(function (btn, idx) {
           const choice = choices[idx];
           btn.disabled = false;
-          btn.classList.remove('is-correct', 'is-wrong');
+          btn.removeAttribute('aria-disabled');
+          btn.classList.remove('is-correct', 'is-wrong', 'is-picked');
           btn.setAttribute('data-answer-id', choice.id);
           btn.setAttribute('aria-label', choice.spoken);
         });
@@ -826,6 +974,11 @@
           btn.classList.remove('is-correct', 'is-wrong');
           btn.setAttribute('data-answer-id', opt.id);
           btn.setAttribute('aria-label', opt.spoken);
+          if (opt.disabled) {
+            btn.setAttribute('aria-disabled', 'true');
+          } else {
+            btn.removeAttribute('aria-disabled');
+          }
           const labelSpan = btn.querySelector('span');
           if (labelSpan) {
             labelSpan.textContent = opt.label;
@@ -847,6 +1000,9 @@
         btn.className = 'chord-btn';
         btn.setAttribute('data-answer-id', opt.id);
         btn.setAttribute('aria-label', opt.spoken);
+        if (opt.disabled) {
+          btn.setAttribute('aria-disabled', 'true');
+        }
 
         const labelSpan = document.createElement('span');
         labelSpan.setAttribute('aria-hidden', 'true');
@@ -895,20 +1051,19 @@
 
     progressFill.style.width = Math.round((question.index / summary.totalQuestions) * 100) + '%';
 
-    const isSingle = question.type === 'single';
-    const isMelody = question.type === 'melody';
-    const isChord = question.type === 'chord';
-    const supportsNoteAux = isSingle || isMelody;
+    const supportsNoteAux = supportsNoteAuxForQuestion(question);
+    const supportsArpeggio = supportsArpeggioForQuestion(question);
 
     if (audioControlsEl) {
-      audioControlsEl.classList.toggle('audio-controls--single', supportsNoteAux);
+      audioControlsEl.classList.toggle('audio-controls--single', supportsNoteAux && !supportsArpeggio);
+      audioControlsEl.classList.toggle('audio-controls--chord-sub', supportsNoteAux && supportsArpeggio);
     }
     btnReplay.disabled = false;
     btnReference.hidden = !supportsNoteAux;
     btnReference.disabled = false;
     btnScale.hidden = !supportsNoteAux;
     btnScale.disabled = false;
-    btnArpeggio.hidden = !isChord;
+    btnArpeggio.hidden = !supportsArpeggio;
     btnArpeggio.disabled = false;
 
     if (typeof opts.statusMessage === 'string' && opts.statusMessage.length > 0) {
@@ -942,8 +1097,28 @@
     }
   }
 
+  function getAdvanceDelayMs(question, isCorrect) {
+    const mode = question && question.mode ? question.mode : null;
+    if (mode === 'melody5') {
+      return isCorrect ? 3900 : 5300;
+    }
+    if (mode === 'seventh_sub' || mode === 'seventh_code' || mode === 'seventh_quality') {
+      return isCorrect ? 3600 : 4900;
+    }
+    if (mode === 'melody3' || mode === 'triad_sub') {
+      return isCorrect ? 3400 : 4600;
+    }
+    if (mode === 'melody2' || mode === 'interval_sub') {
+      return isCorrect ? 3100 : 4200;
+    }
+    return isCorrect ? 2850 : 3750;
+  }
+
   function handleAnswerClick(answerId, clickedButton) {
     if (!currentSession || currentSession.isFinished || isTransitioning || isAnswerInputLocked) {
+      return;
+    }
+    if (clickedButton && clickedButton.getAttribute('aria-disabled') === 'true') {
       return;
     }
 
@@ -953,8 +1128,12 @@
     }
 
     let submittedAnswer = answerId;
-    if (currentQuestion.type === 'melody') {
-      const targetLength = currentQuestion.melodyLength || Engine.MELODY_LENGTH || 5;
+    if (isMultiNoteInput(currentQuestion)) {
+      // 화음 주관식(note_set)은 같은 구성음 중복 입력 방지
+      if (currentQuestion.inputKind === 'note_set' && melodyInputIds.indexOf(answerId) >= 0) {
+        return;
+      }
+      const targetLength = getRequiredNoteCount(currentQuestion);
       melodyInputIds.push(answerId);
       if (melodyInputIds.length < targetLength) {
         updateMelodyInputUI();
@@ -972,7 +1151,8 @@
       return;
     }
 
-    if (result.question.type === 'melody') {
+    const isMultiResult = isMultiNoteInput(result.question);
+    if (isMultiResult) {
       updateMelodyInputUI(result.isCorrect ? 'correct' : 'wrong', result.question);
     }
 
@@ -982,7 +1162,7 @@
     if (result.isCorrect) {
       setQuizStatus('correct', '정답입니다! ' + correctAnswerText);
     } else {
-      const suffix = result.question.type === 'chord' ? ' 입니다.' : '입니다.';
+      const suffix = result.question.mode === 'triad_code' ? ' 입니다.' : '입니다.';
       setQuizStatus('wrong', '오답입니다. 정답은 ' + correctAnswerText + suffix);
     }
     focusQuizStatus();
@@ -996,7 +1176,7 @@
     allButtons.forEach(function (btn) {
       btn.disabled = true;
       if (
-        result.question.type !== 'melody' &&
+        !isMultiResult &&
         btn.getAttribute('data-answer-id') === result.question.correctAnswerId
       ) {
         btn.classList.add('is-correct');
@@ -1004,12 +1184,12 @@
     });
 
     if (result.isCorrect) {
-      if (result.question.type !== 'melody') {
+      if (!isMultiResult && clickedButton) {
         clickedButton.classList.add('is-correct');
       }
       AudioEngine.playCorrectSfx({ stopNotes: true });
     } else {
-      if (result.question.type !== 'melody') {
+      if (!isMultiResult && clickedButton) {
         clickedButton.classList.add('is-wrong');
       }
       AudioEngine.playWrongSfx({ stopNotes: true });
@@ -1025,18 +1205,7 @@
       '개 · ' +
       result.summary.scoreText;
 
-    const delayMs =
-      result.question.type === 'melody'
-        ? (result.question.melodyLength || Engine.MELODY_LENGTH || 5) <= 3
-          ? result.isCorrect
-            ? 2900
-            : 4100
-          : result.isCorrect
-            ? 3400
-            : 4800
-        : result.isCorrect
-          ? 2350
-          : 3250;
+    const delayMs = getAdvanceDelayMs(result.question, result.isCorrect);
     advanceTimer = window.setTimeout(function () {
       advanceTimer = null;
       if (!currentSession) {
@@ -1081,7 +1250,7 @@
           ? {
               mode: 'arpeggio',
               preserveOrder: true,
-              stepMultiplier: MELODY_STEP_MULTIPLIER,
+              stepSec: MELODY_STEP_SEC,
               durationSec: MELODY_NOTE_DURATION_SEC,
               onEnd: function () {
                 if (activeReviewButton === triggerBtn) {
@@ -1157,11 +1326,12 @@
       const title = document.createElement('p');
       title.className = 'review-item-title';
       const typeLabel =
-        q.type === 'chord'
+        q.reviewTypeLabel ||
+        (q.type === 'chord'
           ? '화음'
           : q.type === 'melody'
-            ? '연속음 (' + (q.melodyLength || Engine.MELODY_LENGTH || 5) + '음)'
-            : '단음';
+            ? '연속음(' + (q.melodyLength || Engine.MELODY_LENGTH || 5) + '음)'
+            : '단음만');
       title.textContent = q.index + '번 문제 · ' + typeLabel;
 
       const badge = document.createElement('span');
@@ -1199,7 +1369,7 @@
       });
       actions.appendChild(replayBtn);
 
-      if (q.type === 'chord') {
+      if (supportsArpeggioForQuestion(q)) {
         const arpBtn = document.createElement('button');
         arpBtn.type = 'button';
         arpBtn.className = 'review-play-btn';
@@ -1255,7 +1425,7 @@
     });
     if (
       includeAux &&
-      (question.type === 'single' || question.type === 'melody') &&
+      supportsNoteAuxForQuestion(question) &&
       question.targetNotes.length > 0
     ) {
       const refMidi = Engine.getReferenceNoteForNote(question.targetNotes[0]);
@@ -1325,6 +1495,13 @@
     const check = Engine.validateSettings(settings);
     if (!check.valid) {
       renderSetupState();
+      if (setupValidationMessage && !setupValidationMessage.hidden) {
+        try {
+          setupValidationMessage.focus({ preventScroll: false });
+        } catch (_err) {
+          setupValidationMessage.focus();
+        }
+      }
       return;
     }
 
@@ -1380,6 +1557,23 @@
     if (!clickedInsidePicker) {
       closeAllPickers(null, false);
     }
+  });
+
+  // 이벤트 연결: 문제 유형 라디오버튼 (단음 문제 / 화음 문제)
+  [radioCategorySingle, radioCategoryChord].forEach(function (radio) {
+    if (!radio) {
+      return;
+    }
+    radio.addEventListener('change', function () {
+      if (!radio.checked) {
+        return;
+      }
+      closeAllPickers(null, false);
+      const nextCategory = radio.value === 'chord' ? 'chord' : 'single';
+      settings.modeCategory = nextCategory;
+      settings.mode = lastModeByCategory[nextCategory];
+      renderSetupState();
+    });
   });
 
   // 이벤트 연결: 사용방법 및 앱 소개 / 게임 시작 / 재생 / 종료 / 재시작
@@ -1673,7 +1867,7 @@
 
   if (btnSolgaeApps) {
     btnSolgaeApps.addEventListener('click', function () {
-      openAppsView({ fromGuide: true, updateHash: true, moveFocus: true });
+      openAppsView({ fromGuide: false, updateHash: true, moveFocus: true });
     });
   }
 

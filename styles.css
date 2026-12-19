@@ -292,6 +292,58 @@ input:focus-visible,
   color: var(--accent-strong);
 }
 
+/* 문제 유형 라디오버튼 그룹 (단음 문제 / 화음 문제) */
+.category-radio-group {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.category-radio-option {
+  min-height: 52px;
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border-radius: var(--radius-lg);
+  border: 1.5px solid var(--border-strong);
+  background-color: var(--surface-alt);
+  color: var(--text);
+  font-size: 0.98rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.category-radio-option:hover {
+  background-color: var(--surface-hover);
+  border-color: var(--accent);
+}
+
+.category-radio-option.is-checked {
+  background-color: rgba(245, 158, 11, 0.16);
+  border-color: var(--accent);
+  color: var(--accent-strong);
+}
+
+.category-radio-option input[type="radio"] {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--accent);
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.category-radio-option:focus-within {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
 /* 업데이트 공지사항 (단일 초점 낭독용) */
 .update-notice {
   margin: 0;
@@ -318,6 +370,19 @@ input:focus-visible,
   flex-direction: column;
   gap: 12px;
   padding-top: 6px;
+}
+
+.validation-note {
+  margin: 0;
+  padding: 13px 15px;
+  border-radius: var(--radius-md);
+  background-color: var(--wrong-bg);
+  border: 1.5px solid var(--wrong);
+  color: #fecaca;
+  font-size: 0.94rem;
+  font-weight: 700;
+  line-height: 1.5;
+  word-break: keep-all;
 }
 
 .summary-pill {
@@ -350,7 +415,8 @@ input:focus-visible,
   transform: scale(0.99);
 }
 
-.action-btn:disabled {
+.action-btn:disabled,
+.action-btn[aria-disabled="true"] {
   opacity: 0.45;
   cursor: not-allowed;
 }
@@ -447,6 +513,10 @@ input:focus-visible,
 
 .audio-controls.audio-controls--single #btn-replay {
   grid-column: 1 / -1;
+}
+
+.audio-controls.audio-controls--chord-sub {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .status-banner {
@@ -625,6 +695,24 @@ input:focus-visible,
   background-color: var(--wrong-bg);
   border-color: var(--wrong);
   color: #fef2f2;
+}
+
+.note-btn.is-picked {
+  background-color: rgba(245, 158, 11, 0.18);
+  border-color: var(--accent);
+  color: var(--accent-strong);
+}
+
+.chord-btn[aria-disabled="true"] {
+  opacity: 0.48;
+  border-style: dashed;
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+
+.chord-btn[aria-disabled="true"]:hover {
+  background-color: var(--surface-alt);
+  border-color: var(--border-strong);
 }
 
 .note-btn:disabled,
