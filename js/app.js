@@ -76,9 +76,8 @@
   const btnCopyEmail = document.getElementById('btn-copy-email');
   const copyEmailStatusEl = document.getElementById('copy-email-status');
 
-  const SCALE_STEP_MULTIPLIER = 1.5; // 펼침화음 기본 간격(0.34초)의 1.5배 (0.51초)
-  const MELODY_NOTE_DURATION_SEC = 1.08; // 연속음 앞선 음 유지시간 (기존 0.72초의 1.5배, 마지막 음은 1.25초 유지)
-  const MELODY_STEP_SEC = 1.08; // 연속음 음 시작 간격 (유지시간과 맞춰 무음 공백·음 겹침 최소화)
+  const MELODY_NOTE_DURATION_SEC = 1.08; // 연속음·펼침화음·스케일 앞선 음 유지시간 (기존 0.72초의 1.5배, 마지막 음은 1.25초 유지)
+  const MELODY_STEP_SEC = 1.08; // 연속음·펼침화음·스케일 음 시작 간격 (유지시간과 맞춰 무음 공백·음 겹침 최소화)
   const AUDIO_BUTTON_DELAY_MS = 2500; // 모든 기기 공통: 음 재생 버튼 클릭 시 2.5초 지연 후 재생
 
   // 앱 상태
@@ -841,9 +840,17 @@
         });
         return;
       }
-      AudioEngine.playNotes(question.targetNotes, {
-        mode: targetMode,
-      });
+      const playOpts =
+        targetMode === 'arpeggio'
+          ? {
+              mode: 'arpeggio',
+              stepSec: MELODY_STEP_SEC,
+              durationSec: MELODY_NOTE_DURATION_SEC,
+            }
+          : {
+              mode: 'simultaneous',
+            };
+      AudioEngine.playNotes(question.targetNotes, playOpts);
     });
   }
 
@@ -893,8 +900,8 @@
     scheduleQuizAudioPlayback(options, function () {
       AudioEngine.playNotes(scaleNotes, {
         mode: 'arpeggio',
-        stepMultiplier: SCALE_STEP_MULTIPLIER,
-        durationSec: 0.65,
+        stepSec: MELODY_STEP_SEC,
+        durationSec: MELODY_NOTE_DURATION_SEC,
       });
     });
   }
@@ -1245,6 +1252,11 @@
     }
 
     const startPlayback = function () {
+      const handleEnd = function () {
+        if (activeReviewButton === triggerBtn) {
+          clearActiveReviewButton();
+        }
+      };
       const playOpts =
         question.type === 'melody'
           ? {
@@ -1252,20 +1264,19 @@
               preserveOrder: true,
               stepSec: MELODY_STEP_SEC,
               durationSec: MELODY_NOTE_DURATION_SEC,
-              onEnd: function () {
-                if (activeReviewButton === triggerBtn) {
-                  clearActiveReviewButton();
-                }
-              },
+              onEnd: handleEnd,
             }
-          : {
-              mode: targetMode,
-              onEnd: function () {
-                if (activeReviewButton === triggerBtn) {
-                  clearActiveReviewButton();
-                }
-              },
-            };
+          : targetMode === 'arpeggio'
+            ? {
+                mode: 'arpeggio',
+                stepSec: MELODY_STEP_SEC,
+                durationSec: MELODY_NOTE_DURATION_SEC,
+                onEnd: handleEnd,
+              }
+            : {
+                mode: 'simultaneous',
+                onEnd: handleEnd,
+              };
       AudioEngine.playNotes(question.targetNotes, playOpts);
     };
 

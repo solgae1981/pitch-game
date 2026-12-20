@@ -124,7 +124,7 @@
     B: 11,
   };
 
-  // 2화음 음정 정의 (완전8도 이내 12종)
+  // 2화음 음정 정의 (장7도 이내 11종, 옥타브 무관 같은 음 제외)
   const INTERVAL_QUALITIES = Object.freeze([
     Object.freeze({ semitones: 1, key: 'm2', label: '단2도', spoken: '단2도' }),
     Object.freeze({ semitones: 2, key: 'M2', label: '장2도', spoken: '장2도' }),
@@ -137,7 +137,6 @@
     Object.freeze({ semitones: 9, key: 'M6', label: '장6도', spoken: '장6도' }),
     Object.freeze({ semitones: 10, key: 'm7', label: '단7도', spoken: '단7도' }),
     Object.freeze({ semitones: 11, key: 'M7', label: '장7도', spoken: '장7도' }),
-    Object.freeze({ semitones: 12, key: 'P8', label: '완전8도', spoken: '완전8도' }),
   ]);
 
   // 3화음 정의 (메이저, 마이너, 어그먼트, 디미니쉬)
@@ -581,11 +580,12 @@
   }
 
   // 2화음(음정) 후보 목록 생성: 음역대 설정과 무관하게 항상 통기타 음역대(E2~E5)에서 출제
+  // 옥타브에 무관하게 같은 음(동일 피치 클래스)은 출제하지 않음
   function buildIntervalPool(rawSettings, maxSemitones) {
     const settings = normalizeSettings(rawSettings);
     const minMidi = GUITAR_MIN_MIDI;
     const maxMidi = GUITAR_MAX_MIDI;
-    const cap = typeof maxSemitones === 'number' && maxSemitones > 0 ? maxSemitones : 12;
+    const cap = typeof maxSemitones === 'number' && maxSemitones > 0 ? maxSemitones : 11;
     const pool = [];
 
     for (let rootMidi = minMidi; rootMidi <= maxMidi; rootMidi += 1) {
@@ -602,6 +602,9 @@
           continue;
         }
         if (!settings.includeAccidentals && isAccidentalMidi(topMidi)) {
+          continue;
+        }
+        if (midiToPitchClass(rootMidi).pc === midiToPitchClass(topMidi).pc) {
           continue;
         }
         const targetNotes = [rootMidi, topMidi];
@@ -785,7 +788,7 @@
     }
 
     const singlePool = buildSingleNotePool(settings);
-    const intervalMcPool = buildIntervalPool(settings, 12);
+    const intervalMcPool = buildIntervalPool(settings, 11);
     const intervalSubPool = buildIntervalPool(settings, 11);
     const triadPool = buildChordPool(settings, TRIAD_QUALITIES);
     const seventhPool = buildChordPool(settings, SEVENTH_QUALITIES);
@@ -1252,7 +1255,7 @@
     }
 
     const singlePool = buildSingleNotePool(settings);
-    const intervalMcPool = buildIntervalPool(settings, 12);
+    const intervalMcPool = buildIntervalPool(settings, 11);
     const intervalSubPool = buildIntervalPool(settings, 11);
     const intervalCatalog = INTERVAL_QUALITIES.map(function (iv) {
       return { id: iv.key, label: iv.label, spoken: iv.spoken };
