@@ -1051,10 +1051,14 @@
       .join(',');
   }
 
-  // 자유 무작위 연속음(2음·3음) 생성: 인접 음 최대 1옥타브(12반음) 이동 허용, 동일음 반복 제한 없음
-  function generateFreeMelodyItem(singlePool, length, prevAnswerId, rng) {
+  // 자유 무작위 연속음(2음·3음) 생성:
+  // - 인접 음 최대 1옥타브(12반음) 이동 허용
+  // - disallowConsecutiveSameMidi가 true인 경우(연속음 2음) 같은 옥타브의 동일 음(MIDI 동일) 연속 출제 금지
+  //   (옥타브가 다른 같은 계이름, 예: C4 -> C5는 12반음 차이이므로 허용)
+  function generateFreeMelodyItem(singlePool, length, prevAnswerId, rng, options) {
     const random = typeof rng === 'function' ? rng : Math.random;
     const count = Math.max(2, length || MELODY_3_LENGTH);
+    const disallowConsecutiveSameMidi = Boolean(options && options.disallowConsecutiveSameMidi);
 
     function buildOnce() {
       const firstIndex = Math.floor(random() * singlePool.length);
@@ -1065,11 +1069,24 @@
         const candidates = [];
         for (let i = 0; i < singlePool.length; i += 1) {
           const cand = singlePool[i];
+          if (disallowConsecutiveSameMidi && cand.midi === prev.midi) {
+            continue;
+          }
           if (Math.abs(cand.midi - prev.midi) <= MELODY_3_MAX_LEAP_SEMITONES) {
             candidates.push(cand);
           }
         }
-        const source = candidates.length > 0 ? candidates : singlePool;
+        let source = candidates;
+        if (source.length === 0) {
+          if (disallowConsecutiveSameMidi) {
+            const nonSamePool = singlePool.filter(function (cand) {
+              return cand.midi !== prev.midi;
+            });
+            source = nonSamePool.length > 0 ? nonSamePool : singlePool;
+          } else {
+            source = singlePool;
+          }
+        }
         chosen.push(source[Math.floor(random() * source.length)]);
       }
 
@@ -1284,7 +1301,9 @@
         const pickedMelody =
           mode === 'melody5'
             ? generateMelodyItem(singlePool, prevKey, rng)
-            : generateFreeMelodyItem(singlePool, melodyLen, prevKey, rng);
+            : generateFreeMelodyItem(singlePool, melodyLen, prevKey, rng, {
+                disallowConsecutiveSameMidi: mode === 'melody2',
+              });
         prevKey = pickedMelody.answerId;
         questions.push({
           index: index,
