@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0e1118">
-  <meta name="app-version" content="v1.8">
-  <meta name="description" content="설정한 음역과 건반 조건에 따라 단음·연속음(2·3·5음), 2·3·4화음(객관식·주관식), 12단계 챌린지 모드로 청음 훈련하는 반응형 웹앱">
+  <meta name="app-version" content="v1.9">
+  <meta name="description" content="통기타·첼로·피아노 악기별 음색과 음역대에 따라 단음·연속음(2·3·5음), 2·3·4화음(객관식·주관식), 12단계 챌린지 모드로 청음 훈련하는 반응형 웹앱">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -13,7 +13,7 @@
   <title>뭔데음감 - 청음 훈련 웹앱</title>
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./styles.css?v=1.8">
+  <link rel="stylesheet" href="./styles.css?v=1.9">
 </head>
 <body>
   <main class="app">
@@ -79,29 +79,29 @@
             class="picker-trigger"
             aria-expanded="false"
             aria-controls="range-picker-panel"
-          >음역대 설정: 통기타 음역대</button>
+          >악기 선택: 통기타</button>
           <div id="range-picker-panel" class="picker-panel" role="presentation" hidden>
             <button
               type="button"
               class="picker-option is-selected"
               data-value="guitar"
-              data-short-label="통기타 음역대"
+              data-short-label="통기타"
               aria-pressed="true"
-            >통기타 음역대</button>
+            >통기타</button>
             <button
               type="button"
               class="picker-option"
-              data-value="violin"
-              data-short-label="바이올린 음역대"
+              data-value="cello"
+              data-short-label="첼로"
               aria-pressed="false"
-            >바이올린 음역대</button>
+            >첼로</button>
             <button
               type="button"
               class="picker-option"
               data-value="piano"
-              data-short-label="피아노 음역대"
+              data-short-label="피아노"
               aria-pressed="false"
-            >피아노 음역대</button>
+            >피아노</button>
           </div>
         </div>
 
@@ -203,10 +203,11 @@
         </div>
       </div>
 
-      <p id="update-notice" class="update-notice">업데이트 공지사항(26. 12. 23.)
-챌린지 모드(5문제 코스·10문제 코스)를 추가함.
-단음만부터 4화음(주관식)까지 12단계를 단계별 100점 획득으로 연속 도전할 수 있음.
-문제 유형 선택 영역의 양식 시작 초점 정보를 제거하고 '게임 시작' 버튼으로 문구를 간결화함.</p>
+      <p id="update-notice" class="update-notice">업데이트 공지사항(26. 12. 24.)
+악기(음색) 선택 추가.
+(기존의 음역대 선택을 악기 선택으로 변경함.)
+챌린지 모드 추가.
+(문항 수, 난이도를 선택하여 서든데스 방식으로 진행함.)</p>
 
       <div class="start-block" role="presentation">
         <p
@@ -229,14 +230,14 @@
         <button type="button" id="btn-close-guide-top" class="action-btn action-btn--primary">
           닫기
         </button>
-        <p class="guide-meta">기준 버전: v1.8 (2026년 12월 23일)</p>
+        <p class="guide-meta">기준 버전: v1.9 (2026년 12월 24일)</p>
         <p class="guide-lead">본 프로그램은 '솔개의 공방'에서 제작했습니다. 교육과 학습 목적으로 자유로운 사용이 가능합니다.</p>
       </div>
 
       <div class="guide-block" role="presentation">
         <h3 class="guide-section-title">1. 프로그램 소개</h3>
-        <p class="guide-text">뭔데음감은 사용자가 선택한 음역대와 건반 범위, 문제 유형 및 문제 방식에 따라 단음·연속음(2·3·5음)과 2화음·3화음·4화음(객관식·주관식)을 무작위로 10문제 출제하고, 즉시 판정과 문항별 복습을 통해 음감을 기르는 청음 훈련 웹앱입니다.</p>
-        <p class="guide-text">스마트폰 터치 환경과 아이폰·맥 보이스오버(VoiceOver) 음성 낭독 환경 모두에서 끊김 없이 조작할 수 있도록 펼침형 버튼 선택 상자와 라디오 버튼, 큰 버튼 중심으로 구성했으며, 실제 그랜드 피아노 음원(Salamander Grand Piano, CC BY 3.0)을 사용합니다.</p>
+        <p class="guide-text">뭔데음감은 사용자가 선택한 악기(통기타·첼로·피아노)의 음색·음역대와 건반 범위, 문제 유형 및 문제 방식에 따라 단음·연속음(2·3·5음)과 2화음·3화음·4화음(객관식·주관식)을 무작위로 10문제 출제하고, 즉시 판정과 문항별 복습을 통해 음감을 기르는 청음 훈련 웹앱입니다.</p>
+        <p class="guide-text">스마트폰 터치 환경과 아이폰·맥 보이스오버(VoiceOver) 음성 낭독 환경 모두에서 끊김 없이 조작할 수 있도록 펼침형 버튼 선택 상자와 라디오 버튼, 큰 버튼 중심으로 구성했으며, 실제 녹음된 통기타·첼로·그랜드 피아노 음원(CC BY 3.0)을 사용합니다.</p>
       </div>
 
       <div class="guide-block" role="presentation">
@@ -251,15 +252,15 @@
 
       <div class="guide-block" role="presentation">
         <h3 class="guide-section-title">3. 훈련 설정 방법 (설정 화면)</h3>
-        <p class="guide-text">설정 화면에는 음역대 설정, 건반 범위, 문제 유형(단음 문제 / 화음 문제 / 챌린지 모드 라디오버튼), 문제 방식 순서로 항목이 배치되어 있습니다. 라디오버튼에서 단음 문제, 화음 문제, 챌린지 모드를 고르면 아래 문제 방식 선택 상자의 항목이 그에 맞게 자동으로 바뀝니다.</p>
+        <p class="guide-text">설정 화면에는 악기 선택, 건반 범위, 문제 유형(단음 문제 / 화음 문제 / 챌린지 모드 라디오버튼), 문제 방식 순서로 항목이 배치되어 있습니다. 라디오버튼에서 단음 문제, 화음 문제, 챌린지 모드를 고르면 아래 문제 방식 선택 상자의 항목이 그에 맞게 자동으로 바뀝니다.</p>
 
-        <p class="guide-subhead">음역대 설정 (악기 기준 3종):</p>
+        <p class="guide-subhead">악기 선택 (음색 및 고유 음역대 3종):</p>
         <ul class="guide-list">
-          <li>통기타 음역대 (기본값): E2 ~ E5 (중저음~중고음) (2길 미부터 5길 미까지)</li>
-          <li>바이올린 음역대: G3 ~ E6 (중음~고음) (3길 솔부터 6길 미까지)</li>
-          <li>피아노 음역대: C2 ~ C7 (실용 5옥타브) (2길 도부터 7길 도까지)</li>
+          <li>통기타 (기본값): E2 ~ E5 (중저음~중고음) (2옥타브 미부터 5옥타브 미까지)</li>
+          <li>첼로: C2 ~ C5 (저음~중음) (2옥타브 도부터 5옥타브 도까지, 현악 앙상블처럼 화음·챌린지 모드 지원)</li>
+          <li>피아노: C2 ~ C7 (실용 5옥타브) (2옥타브 도부터 7옥타브 도까지)</li>
         </ul>
-        <p class="guide-note">* 바이올린과 피아노의 경우 모든 음역대를 반영한 것은 아니며 주로 쓰이는 음역을 기준으로 한 범위임.</p>
+        <p class="guide-note">* 선택한 악기의 실제 음색으로 소리가 재생되며, 각 악기의 주요 실용 음역대에 맞춰 문제가 출제됩니다.</p>
 
         <p class="guide-subhead">건반 범위 설정:</p>
         <ul class="guide-list">
@@ -277,9 +278,9 @@
 
         <p class="guide-subhead">문제 방식 설정 (화음 문제 8종):</p>
         <ul class="guide-list">
-          <li>화음 문제는 통기타 또는 피아노 음역대에서만 출제됩니다(바이올린 음역대에서는 출제 제한 안내가 표시됩니다).</li>
-          <li>2화음(객관식·주관식)은 청취 편의를 위해 항상 통기타 음역대(E2 ~ E5) 기준으로 출제됩니다.</li>
-          <li>3화음·4화음은 베이스를 4옥타브 레(D4) 이하로 배치하며, 통기타 음역에서는 밀집·개방 위치를 모두 허용하고 피아노 음역에서는 베이스와 위 성부 간격 완전5도 이상의 개방 위치로 출제합니다.</li>
+          <li>통기타, 첼로, 피아노 3개 악기 모두에서 화음 문제와 챌린지 모드를 실행할 수 있습니다.</li>
+          <li>2화음(객관식·주관식)은 첼로에서는 C2 ~ C5, 통기타·피아노에서는 청취 편의를 위해 E2 ~ E5 기준으로 출제됩니다.</li>
+          <li>3화음·4화음은 베이스를 4옥타브 레(D4) 이하로 배치하며, 통기타·첼로는 밀집·개방 위치를(첼로 G2 미만 저음역은 개방 위치 위주) 사용하고 피아노 음역에서는 베이스와 위 성부 간격 완전5도 이상의 개방 위치로 출제합니다.</li>
           <li>2화음(객관식): 단2도~장7도 11종 음정(증4도(감5도) 포함, 옥타브 무관 같은 음 제외)을 4지선다로 맞힙니다.</li>
           <li>2화음(주관식): 동시에 울리는 2개 구성음을 순서와 무관하게 음 이름 버튼으로 선택합니다.</li>
           <li>3화음(종류 객관식): 메이저, 마이너, 어그먼트, 디미니쉬 중 화음 종류를 선택합니다.</li>
@@ -292,12 +293,13 @@
 
         <p class="guide-subhead">챌린지 모드 (12단계 연속 도전):</p>
         <ul class="guide-list">
-          <li>라디오버튼에서 '챌린지 모드'를 고르면 문제 방식에서 '5문제 코스'(문항당 20점) 또는 '10문제 코스'(문항당 10점)를 선택할 수 있습니다.</li>
-          <li>화음 문제가 포함되어 있으므로 통기타 또는 피아노 음역대에서만 실행할 수 있습니다.</li>
+          <li>라디오버튼에서 '챌린지 모드'를 고르면 문제 방식에서 '5문제 코스(난이도 보통)', '5문제 코스(난이도 높음)', '10문제 코스(난이도 보통)', '10문제 코스(난이도 높음)' 중 하나를 선택할 수 있습니다.</li>
+          <li>'난이도 높음'에서는 문제 다시 듣기·기준음 듣기·스케일 듣기·펼침화음 듣기 버튼과 관련 단축키가 제공되지 않아 단 한 번의 청취로 정답을 맞혀야 합니다(연속음·화음 주관식의 '한 음 지우기' 버튼과 Backspace 단축키는 유지됩니다).</li>
+          <li>통기타, 첼로, 피아노 어느 악기에서든 챌린지 모드를 실행할 수 있습니다.</li>
           <li>1단계 단음만부터 연속음(2·3·5음), 2화음(객관식·주관식), 3화음(종류·코드·주관식), 4화음(종류·코드·주관식)까지 총 12단계를 차례로 진행합니다.</li>
-          <li>각 단계에서 100점을 획득하면 코스 클리어 효과음과 축하 메시지가 출력되며, '다음 단계 진행하기' 버튼으로 다음 단계를 이어갑니다.</li>
-          <li>12단계 4화음(주관식)까지 모두 100점으로 통과하면 팡파레와 최종 축하 메시지가 출력되며 첫 화면으로 돌아갈 수 있습니다.</li>
-          <li>어느 단계에서든 100점에 도달하지 못하면 해당 단계에서 챌린지가 종료되며, 결과 화면에서 오답을 복습하거나 '챌린지 재도전' 버튼으로 1단계부터 다시 도전할 수 있습니다.</li>
+          <li>각 단계의 모든 문제를 맞히면 코스 클리어 효과음과 축하 메시지가 출력되며, '다음 단계 진행하기' 버튼으로 다음 단계를 이어갑니다.</li>
+          <li>12단계 4화음(주관식)까지 모두 통과하면 팡파레와 난이도별 최종 축하 메시지가 출력되며 첫 화면으로 돌아갈 수 있습니다.</li>
+          <li>도중 오답이 나오면 해당 시점에서 즉시 챌린지가 종료되며, 탈락 효과음 및 안내 메시지와 함께 '챌린지 재도전' 버튼으로 1단계부터 다시 도전하거나 설정 화면으로 돌아갈 수 있습니다.</li>
         </ul>
       </div>
 
@@ -306,7 +308,7 @@
 
         <p class="guide-subhead">문제 듣기:</p>
         <ul class="guide-list">
-          <li>새 문제가 나오면 피아노 소리가 자동으로 재생됩니다.</li>
+          <li>새 문제가 나오면 선택한 악기 소리가 자동으로 재생됩니다.</li>
           <li>'문제 다시 듣기', '기준음 듣기', '스케일 듣기', '펼침화음 듣기' 등 소리 재생 버튼을 누르면 보이스오버 버튼 낭독과 음이 겹치지 않도록 2.5초 뒤에 소리가 재생됩니다.</li>
           <li>'문제 다시 듣기': 현재 출제된 단음, 연속음(2·3·5음) 또는 동시 화음을 다시 들려줍니다.</li>
           <li>'기준음 듣기': 단음, 연속음 및 화음 주관식 문제에서 나타나며, 출제된 음(연속음은 첫 음, 화음은 가장 낮은 음)의 바로 아래 도(C) 음을 들려줍니다.</li>
@@ -433,12 +435,12 @@
       </div>
     </div>
 
-    <!-- 2-2. 챌린지 단계 통과 / 최종 클리어 화면 -->
+    <!-- 2-2. 챌린지 단계 통과 / 최종 클리어 / 종료 화면 -->
     <div id="challenge-clear-view" class="view-panel" role="presentation" hidden>
       <div id="challenge-clear-card" class="challenge-clear-card" role="presentation">
         <h2 id="challenge-clear-heading" class="result-heading" tabindex="-1">1단계 단음만 클리어</h2>
         <p id="challenge-clear-message" class="challenge-clear-message" tabindex="-1">
-          축하합니다. 100점 획득입니다. 다음 단계로 넘어가겠습니다.
+          축하합니다. 모든 문제를 맞혔습니다. 다음 단계로 넘어가겠습니다.
         </p>
         <p id="challenge-clear-next" class="challenge-clear-next"></p>
         <p id="challenge-clear-settings" class="summary-pill"></p>
@@ -525,12 +527,12 @@
         </button>
         <p id="copy-email-status" class="copy-email-note" role="status" aria-live="polite" aria-atomic="true" hidden></p>
       </div>
-      <p class="credit-text">피아노 음원 출처: Salamander Grand Piano (Alexander Holm, CC BY 3.0)</p>
+      <p class="credit-text">음원 출처: 피아노(Salamander Grand Piano, CC BY 3.0) · 통기타(University of Iowa MIS, CC BY 3.0) · 첼로(flcellogrl, CC BY 3.0)</p>
     </footer>
   </main>
 
-  <script src="./js/piano_audio.js?v=1.8"></script>
-  <script src="./js/quiz_engine.js?v=1.8"></script>
-  <script src="./js/app.js?v=1.8"></script>
+  <script src="./js/piano_audio.js?v=1.9"></script>
+  <script src="./js/quiz_engine.js?v=1.9"></script>
+  <script src="./js/app.js?v=1.9"></script>
 </body>
 </html>

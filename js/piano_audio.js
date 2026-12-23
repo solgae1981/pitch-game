@@ -1,8 +1,8 @@
 /*
  * 뭔데음감 공용 오디오 재생 모듈 (piano_audio.js)
- * - 피아고의 Salamander Grand Piano 경량 MP3 샘플 + Web Audio API 피치 시프트·합성음 폴백 기반
- * - 단음·화음 동시 재생, 펼침화음 순차 재생, 즉시 재생 중단, 정답·오답 효과음 제공
- * - 추후 악기 확장(통기타, 바이올린 등)을 위해 공통 호출 인터페이스(playNotes)와 악기 레지스트리 분리
+ * - 피아노(Salamander Grand Piano), 통기타(University of Iowa MIS), 첼로(flcellogrl) 경량 MP3 샘플 + Web Audio API 피치 시프트·합성 폴백 기반
+ * - 단음·화음 동시 재생, 펼침화음·연속음 순차 재생, 즉시 재생 중단, 정답·오답·챌린지 효과음 제공
+ * - 공통 호출 인터페이스(playNotes)와 악기 레지스트리(piano, guitar, cello) 지원
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
@@ -14,6 +14,8 @@
   'use strict';
 
   const DEFAULT_BASE_PATH = './audio/piano';
+  const DEFAULT_GUITAR_BASE_PATH = './audio/guitar';
+  const DEFAULT_CELLO_BASE_PATH = './audio/cello';
   const DEFAULT_ARPEGGIO_STEP_SEC = 0.34;
   const MIN_MIDI = 21;  // A0
   const MAX_MIDI = 108; // C8
@@ -50,6 +52,41 @@
     { midi: 102, file: 'Fs7.mp3' },
     { midi: 105, file: 'A7.mp3' },
     { midi: 108, file: 'C8.mp3' },
+  ];
+
+  // 통기타 (University of Iowa MIS / tonejs-instruments) 3반음 간격 경량 샘플 매핑 (D2~D5)
+  const GUITAR_SAMPLE_ENTRIES = [
+    { midi: 38, file: 'D2.mp3' },
+    { midi: 40, file: 'E2.mp3' },
+    { midi: 43, file: 'G2.mp3' },
+    { midi: 46, file: 'As2.mp3' },
+    { midi: 49, file: 'Cs3.mp3' },
+    { midi: 52, file: 'E3.mp3' },
+    { midi: 55, file: 'G3.mp3' },
+    { midi: 58, file: 'As3.mp3' },
+    { midi: 61, file: 'Cs4.mp3' },
+    { midi: 64, file: 'E4.mp3' },
+    { midi: 67, file: 'G4.mp3' },
+    { midi: 70, file: 'As4.mp3' },
+    { midi: 73, file: 'Cs5.mp3' },
+    { midi: 74, file: 'D5.mp3' },
+  ];
+
+  // 첼로 (flcellogrl / tonejs-instruments) 3반음 간격 경량 샘플 매핑 (C2~C5)
+  const CELLO_SAMPLE_ENTRIES = [
+    { midi: 36, file: 'C2.mp3' },
+    { midi: 39, file: 'Ds2.mp3' },
+    { midi: 43, file: 'G2.mp3' },
+    { midi: 45, file: 'A2.mp3' },
+    { midi: 48, file: 'C3.mp3' },
+    { midi: 51, file: 'Ds3.mp3' },
+    { midi: 54, file: 'Fs3.mp3' },
+    { midi: 57, file: 'A3.mp3' },
+    { midi: 60, file: 'C4.mp3' },
+    { midi: 63, file: 'Ds4.mp3' },
+    { midi: 66, file: 'Fs4.mp3' },
+    { midi: 69, file: 'A4.mp3' },
+    { midi: 72, file: 'C5.mp3' },
   ];
 
   const NOTE_SEMITONE_MAP = {
@@ -219,11 +256,11 @@
     });
   }
 
-  function findClosestSampleEntry(targetMidi) {
-    let best = PIANO_SAMPLE_ENTRIES[0];
+  function findClosestEntry(entries, targetMidi) {
+    let best = entries[0];
     let bestDist = Math.abs(targetMidi - best.midi);
-    for (let i = 1; i < PIANO_SAMPLE_ENTRIES.length; i += 1) {
-      const entry = PIANO_SAMPLE_ENTRIES[i];
+    for (let i = 1; i < entries.length; i += 1) {
+      const entry = entries[i];
       const dist = Math.abs(targetMidi - entry.midi);
       if (dist < bestDist) {
         best = entry;
@@ -233,16 +270,16 @@
     return best;
   }
 
-  function fetchRawPianoSample(entry) {
+  function fetchRawSample(basePath, entry) {
     if (!canFetchLocalSamples()) {
       return Promise.resolve(null);
     }
-    const cacheKey = sampleBasePath + '/' + entry.file;
+    const cacheKey = basePath + '/' + entry.file;
     if (!rawSamplePromises[cacheKey]) {
       rawSamplePromises[cacheKey] = fetch(cacheKey)
         .then(function (res) {
           if (!res.ok) {
-            throw new Error('Sample load failed: ' + entry.file);
+            throw new Error('Sample load failed: ' + cacheKey);
           }
           return res.arrayBuffer();
         })
@@ -253,13 +290,13 @@
     return rawSamplePromises[cacheKey];
   }
 
-  function loadPianoSampleBuffer(ctx, entry) {
-    const cacheKey = sampleBasePath + '/' + entry.file;
+  function loadSampleBuffer(ctx, basePath, entry) {
+    const cacheKey = basePath + '/' + entry.file;
     if (decodedSampleBuffers[cacheKey]) {
       return Promise.resolve(decodedSampleBuffers[cacheKey]);
     }
     if (!decodeSamplePromises[cacheKey]) {
-      decodeSamplePromises[cacheKey] = fetchRawPianoSample(entry)
+      decodeSamplePromises[cacheKey] = fetchRawSample(basePath, entry)
         .then(function (arrBuf) {
           if (!arrBuf) {
             return null;
@@ -279,59 +316,64 @@
     return decodeSamplePromises[cacheKey];
   }
 
-  function ensurePianoSamplesForMidis(ctx, midiList) {
-    if (!canFetchLocalSamples()) {
-      return Promise.resolve();
-    }
-    const uniqueEntries = [];
-    const seen = Object.create(null);
-    for (let i = 0; i < midiList.length; i += 1) {
-      const entry = findClosestSampleEntry(midiList[i]);
-      if (!seen[entry.midi]) {
-        seen[entry.midi] = true;
-        uniqueEntries.push(entry);
-      }
-    }
-    if (uniqueEntries.length === 0) {
-      return Promise.resolve();
-    }
-    return Promise.all(
-      uniqueEntries.map(function (entry) {
-        return loadPianoSampleBuffer(ctx, entry);
-      })
-    ).then(function () {});
-  }
-
-  // 샘플 로딩 실패 또는 file:// 직접 실행 시 자동 폴백되는 합성 피아노 톤
-  function scheduleSynthPianoNote(ctx, masterGain, midi, startTime, durationSec, peakGain, brightness) {
+  // 샘플 로딩 실패 또는 file:// 직접 실행 시 자동 폴백되는 합성 톤 (피아노·통기타·첼로)
+  function scheduleSynthFallbackNote(ctx, masterGain, midi, startTime, durationSec, peakGain, style) {
     const freq = midiToFreq(midi);
-    const release = 0.08;
+    const isCello = style === 'cello';
+    const isGuitar = style === 'guitar';
+    const attack = isCello ? 0.045 : 0.009;
+    const release = isCello ? 0.16 : isGuitar ? 0.12 : 0.08;
     const playDur = Math.max(0.06, durationSec - Math.min(0.03, durationSec * 0.1));
 
     const noteFilter = ctx.createBiquadFilter();
     noteFilter.type = 'lowpass';
-    noteFilter.frequency.setValueAtTime(Math.min(4400, freq * brightness), startTime);
-    noteFilter.frequency.exponentialRampToValueAtTime(
-      Math.max(420, freq * 1.9),
-      startTime + Math.min(playDur, 0.85)
-    );
+    if (isCello) {
+      noteFilter.frequency.setValueAtTime(Math.min(1800, freq * 4.2), startTime);
+      noteFilter.frequency.linearRampToValueAtTime(Math.min(1400, freq * 3.1), startTime + playDur);
+    } else if (isGuitar) {
+      noteFilter.frequency.setValueAtTime(Math.min(3600, freq * 5.8), startTime);
+      noteFilter.frequency.exponentialRampToValueAtTime(
+        Math.max(360, freq * 1.6),
+        startTime + Math.min(playDur, 0.72)
+      );
+    } else {
+      noteFilter.frequency.setValueAtTime(Math.min(4400, freq * 6.5), startTime);
+      noteFilter.frequency.exponentialRampToValueAtTime(
+        Math.max(420, freq * 1.9),
+        startTime + Math.min(playDur, 0.85)
+      );
+    }
 
     const noteEnv = ctx.createGain();
-    const sustainGain = Math.max(0.03, peakGain * Math.exp(-playDur * 0.65));
+    const sustainGain = isCello
+      ? Math.max(0.04, peakGain * 0.82)
+      : Math.max(0.03, peakGain * Math.exp(-playDur * (isGuitar ? 0.85 : 0.65)));
 
     noteEnv.gain.setValueAtTime(0.0001, startTime);
-    noteEnv.gain.linearRampToValueAtTime(peakGain, startTime + 0.010);
+    noteEnv.gain.linearRampToValueAtTime(peakGain, startTime + attack);
     noteEnv.gain.exponentialRampToValueAtTime(sustainGain, startTime + playDur);
     noteEnv.gain.exponentialRampToValueAtTime(0.0001, startTime + playDur + release);
 
     noteFilter.connect(noteEnv);
     noteEnv.connect(masterGain);
 
-    const harmonics = [
-      { type: 'triangle', mult: 1.0, vol: 0.72 },
-      { type: 'sine', mult: 2.0, vol: 0.22 },
-      { type: 'sine', mult: 3.0, vol: 0.07 },
-    ];
+    const harmonics = isCello
+      ? [
+          { type: 'sawtooth', mult: 1.0, vol: 0.48 },
+          { type: 'triangle', mult: 1.0, vol: 0.42 },
+          { type: 'sine', mult: 2.0, vol: 0.14 },
+        ]
+      : isGuitar
+        ? [
+            { type: 'triangle', mult: 1.0, vol: 0.68 },
+            { type: 'sine', mult: 2.0, vol: 0.28 },
+            { type: 'triangle', mult: 3.0, vol: 0.08 },
+          ]
+        : [
+            { type: 'triangle', mult: 1.0, vol: 0.72 },
+            { type: 'sine', mult: 2.0, vol: 0.22 },
+            { type: 'sine', mult: 3.0, vol: 0.07 },
+          ];
 
     harmonics.forEach(function (h) {
       const osc = ctx.createOscillator();
@@ -347,44 +389,124 @@
     });
   }
 
-  // 어쿠스틱 그랜드 피아노 샘플 재생 (피치 시프트 + 자연스러운 댐퍼 릴리즈)
-  function schedulePianoNote(ctx, masterGain, midi, startTime, durationSec, sampleGain, fallbackGain) {
-    const entry = findClosestSampleEntry(midi);
-    const cacheKey = sampleBasePath + '/' + entry.file;
-    const buffer = decodedSampleBuffers[cacheKey];
+  // 공용 다중 악기 샘플 엔진 생성기 (피치 시프트 + 악기별 음량 보정 + 자연스러운 어택/릴리즈)
+  function createSampleInstrumentEngine(config) {
+    const entries = config.entries;
+    const getBasePath = config.getBasePath;
+    const gainScale = typeof config.gainScale === 'number' ? config.gainScale : 1.0;
+    const attackSec = typeof config.attackSec === 'number' ? config.attackSec : 0.004;
+    const releaseSec = typeof config.releaseSec === 'number' ? config.releaseSec : 0.16;
+    const offsetSec = typeof config.offsetSec === 'number' ? config.offsetSec : 0;
+    const fallbackStyle = config.fallbackStyle || 'piano';
 
-    if (!buffer) {
-      scheduleSynthPianoNote(ctx, masterGain, midi, startTime, durationSec, fallbackGain, 6.5);
-      return;
-    }
+    return {
+      label: config.label,
+      ensureSamples: function (ctx, midiList) {
+        if (!canFetchLocalSamples()) {
+          return Promise.resolve();
+        }
+        const basePath = getBasePath();
+        const uniqueEntries = [];
+        const seen = Object.create(null);
+        for (let i = 0; i < midiList.length; i += 1) {
+          const entry = findClosestEntry(entries, midiList[i]);
+          if (!seen[entry.midi]) {
+            seen[entry.midi] = true;
+            uniqueEntries.push(entry);
+          }
+        }
+        if (uniqueEntries.length === 0) {
+          return Promise.resolve();
+        }
+        return Promise.all(
+          uniqueEntries.map(function (entry) {
+            return loadSampleBuffer(ctx, basePath, entry);
+          })
+        ).then(function () {});
+      },
+      scheduleNote: function (ctx, masterGain, midi, startTime, durationSec, sampleGain, fallbackGain) {
+        const basePath = getBasePath();
+        const entry = findClosestEntry(entries, midi);
+        const cacheKey = basePath + '/' + entry.file;
+        const buffer = decodedSampleBuffers[cacheKey];
 
-    const src = ctx.createBufferSource();
-    src.buffer = buffer;
-    src.playbackRate.value = Math.pow(2, (midi - entry.midi) / 12);
+        if (!buffer) {
+          scheduleSynthFallbackNote(
+            ctx,
+            masterGain,
+            midi,
+            startTime,
+            durationSec,
+            fallbackGain,
+            fallbackStyle
+          );
+          return;
+        }
 
-    const release = 0.16;
-    const playDur = Math.max(0.08, durationSec - Math.min(0.025, durationSec * 0.08));
+        const src = ctx.createBufferSource();
+        src.buffer = buffer;
+        src.playbackRate.value = Math.pow(2, (midi - entry.midi) / 12);
 
-    const noteEnv = ctx.createGain();
-    noteEnv.gain.setValueAtTime(0.0001, startTime);
-    noteEnv.gain.linearRampToValueAtTime(sampleGain, startTime + 0.004);
-    noteEnv.gain.setValueAtTime(sampleGain, startTime + playDur);
-    noteEnv.gain.exponentialRampToValueAtTime(0.0001, startTime + playDur + release);
+        const playDur = Math.max(0.08, durationSec - Math.min(0.025, durationSec * 0.08));
+        const calibratedGain = Math.min(0.95, sampleGain * gainScale);
+        const safeOffset =
+          offsetSec > 0 && buffer.duration > offsetSec + 0.5 ? offsetSec : 0;
 
-    src.connect(noteEnv);
-    noteEnv.connect(masterGain);
+        const noteEnv = ctx.createGain();
+        noteEnv.gain.setValueAtTime(0.0001, startTime);
+        noteEnv.gain.linearRampToValueAtTime(calibratedGain, startTime + attackSec);
+        noteEnv.gain.setValueAtTime(calibratedGain, startTime + playDur);
+        noteEnv.gain.exponentialRampToValueAtTime(0.0001, startTime + playDur + releaseSec);
 
-    src.start(startTime);
-    src.stop(startTime + playDur + release + 0.04);
-    activeNoteSources.push({ source: src, gainNode: noteEnv });
+        src.connect(noteEnv);
+        noteEnv.connect(masterGain);
+
+        src.start(startTime, safeOffset);
+        src.stop(startTime + playDur + releaseSec + 0.04);
+        activeNoteSources.push({ source: src, gainNode: noteEnv });
+      },
+    };
   }
 
-  // 기본 피아노 악기 엔진 등록
-  instrumentRegistry.piano = {
+  // 기본 3종 악기 엔진 등록 (피아노 · 통기타 · 첼로)
+  instrumentRegistry.piano = createSampleInstrumentEngine({
     label: '어쿠스틱 그랜드 피아노',
-    ensureSamples: ensurePianoSamplesForMidis,
-    scheduleNote: schedulePianoNote,
-  };
+    entries: PIANO_SAMPLE_ENTRIES,
+    getBasePath: function () {
+      return sampleBasePath;
+    },
+    gainScale: 1.0,
+    attackSec: 0.004,
+    releaseSec: 0.16,
+    offsetSec: 0,
+    fallbackStyle: 'piano',
+  });
+
+  instrumentRegistry.guitar = createSampleInstrumentEngine({
+    label: '통기타',
+    entries: GUITAR_SAMPLE_ENTRIES,
+    getBasePath: function () {
+      return DEFAULT_GUITAR_BASE_PATH;
+    },
+    gainScale: 0.45,
+    attackSec: 0.004,
+    releaseSec: 0.22,
+    offsetSec: 0.015,
+    fallbackStyle: 'guitar',
+  });
+
+  instrumentRegistry.cello = createSampleInstrumentEngine({
+    label: '첼로',
+    entries: CELLO_SAMPLE_ENTRIES,
+    getBasePath: function () {
+      return DEFAULT_CELLO_BASE_PATH;
+    },
+    gainScale: 0.36,
+    attackSec: 0.022,
+    releaseSec: 0.24,
+    offsetSec: 0.015,
+    fallbackStyle: 'cello',
+  });
 
   function fadeOutAndStopList(sourceList) {
     const now = audioCtx ? audioCtx.currentTime : 0;
@@ -797,17 +919,72 @@
     return true;
   }
 
-  // 브라우저 환경에서 페이지 로드 시 중앙 음역(C2~C6) 원시 바이트 미리 확보
-  if (canFetchLocalSamples()) {
-    PIANO_SAMPLE_ENTRIES.forEach(function (entry) {
-      if (entry.midi >= 36 && entry.midi <= 84) {
-        fetchRawPianoSample(entry);
+  // 챌린지 탈락(실패) 전용 효과음 (안타까움을 담은 부드러운 반음 하강 4음)
+  function playChallengeFailSfx(options) {
+    const opts = options || {};
+    if (opts.stopNotes !== false) {
+      stop();
+    }
+    stopSfx();
+
+    const ctx = ensureAudioContext();
+    if (!ctx) {
+      return false;
+    }
+
+    const now = ctx.currentTime + 0.02;
+    const warmFilter = ctx.createBiquadFilter();
+    warmFilter.type = 'lowpass';
+    warmFilter.frequency.setValueAtTime(1150, now);
+    warmFilter.connect(ctx.destination);
+
+    // 반음 하강 4음: G4 -> F#4 -> F4 -> E4(부드럽게 내려앉는 롱톤)
+    const motif = [
+      { freq: 392.0, endFreq: 389.0, start: 0.0, dur: 0.19, peak: 0.15, type: 'triangle' },
+      { freq: 392.0, endFreq: 389.0, start: 0.0, dur: 0.19, peak: 0.055, type: 'sawtooth' },
+      { freq: 369.99, endFreq: 367.0, start: 0.21, dur: 0.19, peak: 0.15, type: 'triangle' },
+      { freq: 369.99, endFreq: 367.0, start: 0.21, dur: 0.19, peak: 0.055, type: 'sawtooth' },
+      { freq: 349.23, endFreq: 346.0, start: 0.42, dur: 0.19, peak: 0.15, type: 'triangle' },
+      { freq: 349.23, endFreq: 346.0, start: 0.42, dur: 0.19, peak: 0.055, type: 'sawtooth' },
+      { freq: 329.63, endFreq: 314.0, start: 0.63, dur: 0.52, peak: 0.16, type: 'triangle' },
+      { freq: 329.63, endFreq: 314.0, start: 0.63, dur: 0.52, peak: 0.06, type: 'sawtooth' },
+      { freq: 164.81, endFreq: 157.0, start: 0.63, dur: 0.50, peak: 0.08, type: 'sine' },
+    ];
+
+    motif.forEach(function (t) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = t.type;
+      osc.frequency.setValueAtTime(t.freq, now + t.start);
+      if (typeof t.endFreq === 'number' && t.endFreq !== t.freq) {
+        const droopStart = t.dur > 0.3 ? now + t.start + 0.12 : now + t.start;
+        osc.frequency.setValueAtTime(t.freq, droopStart);
+        osc.frequency.linearRampToValueAtTime(t.endFreq, now + t.start + t.dur);
       }
+
+      gain.gain.setValueAtTime(0.0001, now + t.start);
+      gain.gain.linearRampToValueAtTime(t.peak, now + t.start + 0.018);
+      if (t.dur > 0.3) {
+        gain.gain.setValueAtTime(t.peak * 0.85, now + t.start + t.dur * 0.55);
+      }
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + t.start + t.dur);
+
+      osc.connect(gain);
+      gain.connect(t.type === 'sine' ? ctx.destination : warmFilter);
+      osc.start(now + t.start);
+      osc.stop(now + t.start + t.dur + 0.04);
+      activeSfxSources.push({ source: osc, gainNode: gain });
     });
+
+    return true;
   }
+
+  // 페이지 로드 시 불필요한 대량 프리패치를 피하고, 실제 선택한 악기의 출제 음만 지연 로딩으로 확보
 
   return {
     PIANO_SAMPLE_ENTRIES: PIANO_SAMPLE_ENTRIES,
+    GUITAR_SAMPLE_ENTRIES: GUITAR_SAMPLE_ENTRIES,
+    CELLO_SAMPLE_ENTRIES: CELLO_SAMPLE_ENTRIES,
     DEFAULT_ARPEGGIO_STEP_SEC: DEFAULT_ARPEGGIO_STEP_SEC,
     MIN_MIDI: MIN_MIDI,
     MAX_MIDI: MAX_MIDI,
@@ -826,6 +1003,7 @@
     playWrongSfx: playWrongSfx,
     playStageClearSfx: playStageClearSfx,
     playFanfareSfx: playFanfareSfx,
+    playChallengeFailSfx: playChallengeFailSfx,
     setSampleBasePath: setSampleBasePath,
     registerInstrument: registerInstrument,
     setInstrument: setInstrument,

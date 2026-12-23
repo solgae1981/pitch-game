@@ -1,0 +1,6 @@
+Acoustic Guitar Samples (audio/guitar)
+
+Source: University of Iowa Electronic Music Studios (Musical Instrument Samples),
+edited and packaged via tonejs-instruments (nbrosowsky/tonejs-instruments).
+License: Creative Commons Attribution 3.0 (CC BY 3.0)
+https://creativecommons.org/licenses/by/3.0/

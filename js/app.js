@@ -104,11 +104,12 @@
   const lastModeByCategory = {
     single: 'single',
     chord: 'interval_mc',
-    challenge: 'challenge_5',
+    challenge: 'challenge_5_normal',
   };
 
   let currentSession = null;
   let challengeState = null;
+  let challengePrimaryAction = 'next'; // 'next' | 'retry'
   let isTransitioning = false;
   let isAnswerInputLocked = false;
   let advanceTimer = null;
@@ -348,7 +349,7 @@
   const rangePicker = createDisclosurePicker({
     trigger: rangePickerTrigger,
     panel: rangePickerPanel,
-    prefixLabel: '음역대 설정',
+    prefixLabel: '악기 선택',
     initialValue: settings.rangePresetId,
     onSelect: function (val) {
       const preset = Engine.getRangePresetById(val);
@@ -356,6 +357,9 @@
         settings.rangePresetId = preset.id;
         settings.minNote = preset.minNote;
         settings.maxNote = preset.maxNote;
+        if (typeof AudioEngine.setInstrument === 'function') {
+          AudioEngine.setInstrument(preset.instrument || preset.id);
+        }
       }
       renderSetupState();
     },
@@ -444,6 +448,12 @@
   function renderSetupState() {
     if (rangePicker && settings.rangePresetId) {
       rangePicker.setValue(settings.rangePresetId);
+    }
+    if (typeof AudioEngine.setInstrument === 'function') {
+      const activePreset = Engine.getRangePresetById(settings.rangePresetId);
+      AudioEngine.setInstrument(
+        (activePreset && (activePreset.instrument || activePreset.id)) || 'guitar'
+      );
     }
     if (keyPicker) {
       keyPicker.setValue(settings.includeAccidentals ? 'all' : 'white');
@@ -693,6 +703,10 @@
       Engine.MELODY_LENGTH ||
       5
     );
+  }
+
+  function isChallengeHardMode() {
+    return Boolean(challengeState && challengeState.difficulty === 'hard');
   }
 
   function supportsNoteAuxForQuestion(question) {
@@ -1074,34 +1088,39 @@
       quizHeading.textContent = stage
         ? stage.stageNumber + '단계 ' + stage.label + ' · ' + question.index + '번 문제'
         : question.index + '번 문제';
+      quizProgressText.textContent =
+        summary.totalQuestions + '문제 중 ' + question.index + '번 진행 중';
     } else {
       quizHeading.textContent = question.index + '번 문제';
+      quizProgressText.textContent =
+        question.index +
+        ' / ' +
+        summary.totalQuestions +
+        '문제 · 정답 ' +
+        summary.correctCount +
+        '개 · ' +
+        summary.scoreText;
     }
-    quizProgressText.textContent =
-      question.index +
-      ' / ' +
-      summary.totalQuestions +
-      '문제 · 정답 ' +
-      summary.correctCount +
-      '개 · ' +
-      summary.scoreText;
 
     progressFill.style.width = Math.round((question.index / summary.totalQuestions) * 100) + '%';
 
-    const supportsNoteAux = supportsNoteAuxForQuestion(question);
-    const supportsArpeggio = supportsArpeggioForQuestion(question);
+    const hardMode = isChallengeHardMode();
+    const supportsNoteAux = !hardMode && supportsNoteAuxForQuestion(question);
+    const supportsArpeggio = !hardMode && supportsArpeggioForQuestion(question);
 
     if (audioControlsEl) {
+      audioControlsEl.hidden = hardMode;
       audioControlsEl.classList.toggle('audio-controls--single', supportsNoteAux && !supportsArpeggio);
       audioControlsEl.classList.toggle('audio-controls--chord-sub', supportsNoteAux && supportsArpeggio);
     }
-    btnReplay.disabled = false;
+    btnReplay.hidden = hardMode;
+    btnReplay.disabled = hardMode;
     btnReference.hidden = !supportsNoteAux;
-    btnReference.disabled = false;
+    btnReference.disabled = !supportsNoteAux;
     btnScale.hidden = !supportsNoteAux;
-    btnScale.disabled = false;
+    btnScale.disabled = !supportsNoteAux;
     btnArpeggio.hidden = !supportsArpeggio;
-    btnArpeggio.disabled = false;
+    btnArpeggio.disabled = !supportsArpeggio;
 
     if (typeof opts.statusMessage === 'string' && opts.statusMessage.length > 0) {
       setQuizStatus('neutral', opts.statusMessage);
@@ -1232,20 +1251,29 @@
       AudioEngine.playWrongSfx({ stopNotes: true });
     }
 
-    // 진행 및 점수 현황 즉시 갱신
-    quizProgressText.textContent =
-      result.question.index +
-      ' / ' +
-      result.summary.totalQuestions +
-      '문제 · 정답 ' +
-      result.summary.correctCount +
-      '개 · ' +
-      result.summary.scoreText;
+    // 진행 및 점수 현황 즉시 갱신 (챌린지 모드는 점수 표기 제외)
+    if (challengeState) {
+      quizProgressText.textContent =
+        result.summary.totalQuestions + '문제 중 ' + result.question.index + '번 진행 중';
+    } else {
+      quizProgressText.textContent =
+        result.question.index +
+        ' / ' +
+        result.summary.totalQuestions +
+        '문제 · 정답 ' +
+        result.summary.correctCount +
+        '개 · ' +
+        result.summary.scoreText;
+    }
 
     const delayMs = getAdvanceDelayMs(result.question, result.isCorrect);
     advanceTimer = window.setTimeout(function () {
       advanceTimer = null;
       if (!currentSession) {
+        return;
+      }
+      if (challengeState && !result.isCorrect) {
+        showChallengeFailScreen(result.question);
         return;
       }
       if (result.hasNext) {
@@ -1435,12 +1463,16 @@
       return '';
     }
     const isIntervalMode = stage && (stage.mode === 'interval_mc' || stage.mode === 'interval_sub');
-    const preset = isIntervalMode
-      ? Engine.getRangePresetById('guitar')
-      : Engine.getRangePresetById(challengeState.baseRangePresetId);
+    const preset = Engine.getRangePresetById(challengeState.baseRangePresetId);
+    const rangeSpanText =
+      isIntervalMode && preset && preset.id === 'piano'
+        ? 'E2 ~ E5'
+        : preset
+          ? preset.minNote + ' ~ ' + preset.maxNote
+          : challengeState.baseMinNote + ' ~ ' + challengeState.baseMaxNote;
     const rangeText = preset
-      ? preset.label + ' (' + preset.minNote + ' ~ ' + preset.maxNote + ')'
-      : '음역 ' + challengeState.baseMinNote + ' ~ ' + challengeState.baseMaxNote;
+      ? preset.label + ' (' + rangeSpanText + ')'
+      : '음역 ' + rangeSpanText;
     const keyText = challengeState.includeAccidentals ? '검은 건반 포함' : '흰 건반만';
     const stageText = stage ? stage.stageNumber + '단계 ' + stage.label : '';
     return (
@@ -1467,7 +1499,12 @@
       ? Engine.getChallengeStage(challengeState.stageIndex + 1)
       : null;
 
+    if (challengeClearCard) {
+      challengeClearCard.classList.remove('is-challenge-fail');
+    }
+
     if (isFinalClear) {
+      challengePrimaryAction = 'next';
       AudioEngine.playFanfareSfx({ stopNotes: true });
       if (challengeClearCard) {
         challengeClearCard.classList.add('is-final-clear');
@@ -1476,8 +1513,9 @@
         challengeClearHeading.textContent = '챌린지 최종 클리어';
       }
       if (challengeClearMessage) {
-        challengeClearMessage.textContent =
-          '대단합니다! 당신은 신의 귀를 가지셨군요! 더이상 뭔데음감이 필요없는 경지입니다!';
+        challengeClearMessage.textContent = isChallengeHardMode()
+          ? '대단합니다! 당신은 신의 귀를 가지셨군요! 더이상 뭔데음감이 필요없는 경지입니다!'
+          : '축하합니다! 12단계 전 과정을 모두 통과하셨습니다! 정말 뛰어난 음감이시네요. 이제 난이도 높음에도 도전해 보세요!';
       }
       if (challengeClearNext) {
         challengeClearNext.textContent = '';
@@ -1492,6 +1530,7 @@
         btnChallengeBackSetup.classList.add('action-btn--primary');
       }
     } else {
+      challengePrimaryAction = 'next';
       AudioEngine.playStageClearSfx({ stopNotes: true });
       if (challengeClearCard) {
         challengeClearCard.classList.remove('is-final-clear');
@@ -1503,7 +1542,7 @@
       }
       if (challengeClearMessage) {
         challengeClearMessage.textContent =
-          '축하합니다. 100점 획득입니다. 다음 단계로 넘어가겠습니다.';
+          '축하합니다. 모든 문제를 맞혔습니다. 다음 단계로 넘어가겠습니다.';
       }
       if (challengeClearNext) {
         challengeClearNext.textContent = nextStage
@@ -1518,6 +1557,7 @@
         challengeClearNext.hidden = !nextStage;
       }
       if (btnChallengeNext) {
+        btnChallengeNext.textContent = '다음 단계 진행하기';
         btnChallengeNext.hidden = false;
       }
       if (btnChallengeBackSetup) {
@@ -1535,6 +1575,66 @@
     focusAfterViewSwitch(challengeClearMessage || challengeClearHeading);
   }
 
+  function showChallengeFailScreen(failedQuestion) {
+    clearTimers();
+    cancelBackgroundPreload();
+    clearActiveReviewButton();
+    relaxQuizStatusStyle();
+    isTransitioning = false;
+    isAnswerInputLocked = false;
+    challengePrimaryAction = 'retry';
+
+    if (currentSession) {
+      currentSession.isFinished = true;
+    }
+
+    const stage = challengeState ? Engine.getChallengeStage(challengeState.stageIndex) : null;
+    const questionNumber =
+      failedQuestion && typeof failedQuestion.index === 'number' ? failedQuestion.index : 1;
+
+    AudioEngine.playChallengeFailSfx({ stopNotes: true });
+
+    if (challengeClearCard) {
+      challengeClearCard.classList.remove('is-final-clear');
+      challengeClearCard.classList.add('is-challenge-fail');
+    }
+    if (challengeClearHeading) {
+      challengeClearHeading.textContent = stage
+        ? '챌린지 종료 (' + stage.stageNumber + '단계 ' + stage.label + ')'
+        : '챌린지 종료';
+    }
+    if (challengeClearMessage) {
+      challengeClearMessage.textContent = stage
+        ? stage.stageNumber +
+          '단계 ' +
+          stage.label +
+          ' ' +
+          questionNumber +
+          '번 문제에서 오답이 나와 이번 챌린지는 여기서 종료됩니다. 다음에 다시 도전해 주세요!'
+        : questionNumber +
+          '번 문제에서 오답이 나와 이번 챌린지는 여기서 종료됩니다. 다음에 다시 도전해 주세요!';
+    }
+    if (challengeClearNext) {
+      challengeClearNext.textContent = '';
+      challengeClearNext.hidden = true;
+    }
+    if (challengeClearSettings) {
+      challengeClearSettings.textContent = describeChallengeStageSettings(stage);
+    }
+    if (btnChallengeNext) {
+      btnChallengeNext.textContent = '챌린지 재도전';
+      btnChallengeNext.hidden = false;
+    }
+    if (btnChallengeBackSetup) {
+      btnChallengeBackSetup.textContent = '설정 화면으로 돌아가기';
+      btnChallengeBackSetup.classList.remove('action-btn--primary');
+      btnChallengeBackSetup.classList.add('action-btn--secondary');
+    }
+
+    switchView('challenge-clear');
+    focusAfterViewSwitch(challengeClearMessage || challengeClearHeading);
+  }
+
   function handleSessionComplete() {
     if (!currentSession) {
       return;
@@ -1544,12 +1644,16 @@
       return;
     }
     const summary = Engine.getSessionSummary(currentSession);
-    if (summary.score === 100) {
+    if (summary.wrongCount === 0 && summary.correctCount === summary.totalQuestions) {
       const hasNextStage = challengeState.stageIndex + 1 < Engine.CHALLENGE_STAGES.length;
       showChallengeClearScreen(!hasNextStage);
       return;
     }
-    showResultScreen();
+    const failedQuestion =
+      currentSession.questionHistory.find(function (q) {
+        return q.isCorrect === false;
+      }) || currentSession.questionHistory[currentSession.questionHistory.length - 1];
+    showChallengeFailScreen(failedQuestion);
   }
 
   function showResultScreen() {
@@ -1563,38 +1667,19 @@
     reviewFilter = 'all';
 
     const summary = currentSession ? Engine.getSessionSummary(currentSession) : null;
-    const isChallengeFailed = Boolean(challengeState);
-    const retryLabel = isChallengeFailed ? '챌린지 재도전' : '같은 설정으로 게임 시작하기';
     if (btnRetrySameTop) {
-      btnRetrySameTop.textContent = retryLabel;
+      btnRetrySameTop.textContent = '같은 설정으로 게임 시작하기';
     }
     if (btnRetrySame) {
-      btnRetrySame.textContent = retryLabel;
+      btnRetrySame.textContent = '같은 설정으로 게임 시작하기';
     }
 
     if (summary) {
-      if (isChallengeFailed) {
-        const stage = Engine.getChallengeStage(challengeState.stageIndex);
-        resultHeading.textContent = stage
-          ? '챌린지 종료 (' + stage.stageNumber + '단계 ' + stage.label + ')'
-          : '챌린지 종료';
-        resultScoreText.textContent = summary.scoreText;
-        resultDetailText.textContent =
-          '총 ' +
-          summary.totalQuestions +
-          '문제 중 ' +
-          summary.correctCount +
-          '문제 정답으로 ' +
-          summary.scoreText +
-          '을 획득하셨기에 이번 챌린지는 여기서 종료됩니다. 다음에 다시 도전해 주세요!';
-        resultSettingsText.textContent = describeChallengeStageSettings(stage);
-      } else {
-        resultHeading.textContent = summary.totalQuestions + '문제 훈련 완료';
-        resultScoreText.textContent = summary.scoreText;
-        resultDetailText.textContent =
-          '총 ' + summary.totalQuestions + '문제 중 ' + summary.correctCount + '문제를 맞혔습니다.';
-        resultSettingsText.textContent = Engine.describeSettings(currentSession.settings);
-      }
+      resultHeading.textContent = summary.totalQuestions + '문제 훈련 완료';
+      resultScoreText.textContent = summary.scoreText;
+      resultDetailText.textContent =
+        '총 ' + summary.totalQuestions + '문제 중 ' + summary.correctCount + '문제를 맞혔습니다.';
+      resultSettingsText.textContent = Engine.describeSettings(currentSession.settings);
     }
 
     resultStatusEl.textContent = '각 문항의 다시 듣기를 눌러 헷갈렸던 음을 복습해 보세요.';
@@ -1639,15 +1724,18 @@
     AudioEngine.preload(collectQuestionMidis(firstQuestion, false));
 
     // 1번 보조 음원(기준음·스케일)과 2~10번 문항 음원은 백그라운드에서 소량씩 순차 프리로드
+    const includeAuxPreload = !isChallengeHardMode();
     const batches = [];
-    const firstAux = collectQuestionMidis(firstQuestion, true);
-    if (firstAux.length > 0) {
-      batches.push(firstAux);
+    if (includeAuxPreload) {
+      const firstAux = collectQuestionMidis(firstQuestion, true);
+      if (firstAux.length > 0) {
+        batches.push(firstAux);
+      }
     }
     for (let i = 1; i < session.questionHistory.length; i += 2) {
-      const batch = collectQuestionMidis(session.questionHistory[i], true);
+      const batch = collectQuestionMidis(session.questionHistory[i], includeAuxPreload);
       if (i + 1 < session.questionHistory.length) {
-        collectQuestionMidis(session.questionHistory[i + 1], true).forEach(function (m) {
+        collectQuestionMidis(session.questionHistory[i + 1], includeAuxPreload).forEach(function (m) {
           batch.push(m);
         });
       }
@@ -1689,6 +1777,12 @@
     }
 
     AudioEngine.unlock();
+    if (typeof AudioEngine.setInstrument === 'function') {
+      const stagePreset = Engine.getRangePresetById(challengeState.baseRangePresetId);
+      AudioEngine.setInstrument(
+        (stagePreset && (stagePreset.instrument || stagePreset.id)) || 'guitar'
+      );
+    }
     clearTimers();
     cancelBackgroundPreload();
     AudioEngine.stop();
@@ -1722,6 +1816,12 @@
 
   function startGame() {
     AudioEngine.unlock();
+    if (typeof AudioEngine.setInstrument === 'function') {
+      const startPreset = Engine.getRangePresetById(settings.rangePresetId);
+      AudioEngine.setInstrument(
+        (startPreset && (startPreset.instrument || startPreset.id)) || 'guitar'
+      );
+    }
 
     const check = Engine.validateSettings(settings);
     if (!check.valid) {
@@ -1741,6 +1841,7 @@
       challengeState = {
         courseId: course.id,
         courseLabel: course.label,
+        difficulty: course.difficulty || 'normal',
         totalQuestions: course.totalQuestions,
         stageIndex: 0,
         baseRangePresetId: settings.rangePresetId,
@@ -1783,6 +1884,7 @@
     isAnswerInputLocked = false;
     currentSession = null;
     challengeState = null;
+    challengePrimaryAction = 'next';
     renderedAnswerLayout = null;
     melodyInputIds = [];
     if (melodyInputBar) {
@@ -1836,7 +1938,7 @@
   btnStartGame.addEventListener('click', startGame);
 
   btnReplay.addEventListener('click', function () {
-    if (!isTransitioning) {
+    if (!isTransitioning && !isChallengeHardMode()) {
       playCurrentQuestionAudio('simultaneous', {
         delayMs: AUDIO_BUTTON_DELAY_MS,
       });
@@ -1844,7 +1946,7 @@
   });
 
   btnReference.addEventListener('click', function () {
-    if (!isTransitioning) {
+    if (!isTransitioning && !isChallengeHardMode()) {
       playReferenceNote({
         delayMs: AUDIO_BUTTON_DELAY_MS,
       });
@@ -1852,7 +1954,7 @@
   });
 
   btnScale.addEventListener('click', function () {
-    if (!isTransitioning) {
+    if (!isTransitioning && !isChallengeHardMode()) {
       playCurrentScale({
         delayMs: AUDIO_BUTTON_DELAY_MS,
       });
@@ -1860,7 +1962,7 @@
   });
 
   btnArpeggio.addEventListener('click', function () {
-    if (!isTransitioning) {
+    if (!isTransitioning && !isChallengeHardMode()) {
       playCurrentQuestionAudio('arpeggio', {
         delayMs: AUDIO_BUTTON_DELAY_MS,
       });
@@ -1877,6 +1979,10 @@
   btnQuitQuiz.addEventListener('click', returnToSetup);
   if (btnChallengeNext) {
     btnChallengeNext.addEventListener('click', function () {
+      if (challengePrimaryAction === 'retry') {
+        startGame();
+        return;
+      }
       if (!challengeState) {
         returnToSetup();
         return;
@@ -2110,6 +2216,9 @@
     if (ev.key === 'Backspace' && melodyInputBar && !melodyInputBar.hidden) {
       ev.preventDefault();
       handleMelodyBackspace();
+      return;
+    }
+    if (isChallengeHardMode()) {
       return;
     }
     const key = ev.key.toLowerCase();

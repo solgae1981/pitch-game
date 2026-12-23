@@ -22,24 +22,27 @@
   const RANGE_PRESETS = Object.freeze([
     Object.freeze({
       id: 'guitar',
-      label: '통기타 음역대',
+      label: '통기타',
       minNote: 'E2',
       maxNote: 'E5',
       desc: 'E2 ~ E5 (중저음~중고음)',
+      instrument: 'guitar',
     }),
     Object.freeze({
-      id: 'violin',
-      label: '바이올린 음역대',
-      minNote: 'G3',
-      maxNote: 'E6',
-      desc: 'G3 ~ E6 (중음~고음)',
+      id: 'cello',
+      label: '첼로',
+      minNote: 'C2',
+      maxNote: 'C5',
+      desc: 'C2 ~ C5 (저음~중음)',
+      instrument: 'cello',
     }),
     Object.freeze({
       id: 'piano',
-      label: '피아노 음역대',
+      label: '피아노',
       minNote: 'C2',
       maxNote: 'C7',
       desc: 'C2 ~ C7 (실용 5옥타브)',
+      instrument: 'piano',
     }),
   ]);
 
@@ -65,8 +68,30 @@
   });
 
   const CHALLENGE_COURSES = Object.freeze([
-    Object.freeze({ id: 'challenge_5', label: '5문제 코스', totalQuestions: 5 }),
-    Object.freeze({ id: 'challenge_10', label: '10문제 코스', totalQuestions: 10 }),
+    Object.freeze({
+      id: 'challenge_5_normal',
+      label: '5문제 코스(난이도 보통)',
+      totalQuestions: 5,
+      difficulty: 'normal',
+    }),
+    Object.freeze({
+      id: 'challenge_5_hard',
+      label: '5문제 코스(난이도 높음)',
+      totalQuestions: 5,
+      difficulty: 'hard',
+    }),
+    Object.freeze({
+      id: 'challenge_10_normal',
+      label: '10문제 코스(난이도 보통)',
+      totalQuestions: 10,
+      difficulty: 'normal',
+    }),
+    Object.freeze({
+      id: 'challenge_10_hard',
+      label: '10문제 코스(난이도 높음)',
+      totalQuestions: 10,
+      difficulty: 'hard',
+    }),
   ]);
 
   const CHALLENGE_STAGES = Object.freeze(
@@ -101,11 +126,11 @@
   const C_MAJOR_SCALE_INTERVALS = Object.freeze([0, 2, 4, 5, 7, 9, 11, 12]);
   const CHORD_BASS_MAX_MIDI = 62; // D4 (4옥타브 레 이하)
   const PIANO_BASS_MIN_GAP_SEMITONES = 7; // 피아노 화음: 베이스와 바로 위 성부 최소 완전5도(7반음)
+  const CELLO_CLOSE_MIN_BASS_MIDI = 43; // G2 미만 첼로 저음역에서는 개방 위치 위주로 명료하게 배치
   const GUITAR_MIN_MIDI = 40; // E2
   const GUITAR_MAX_MIDI = 76; // E5
-  const VIOLIN_CHORD_ERROR_MESSAGE = '화음 문제는 통기타 또는 피아노 음역대에서만 출제됩니다.';
-  const VIOLIN_CHALLENGE_ERROR_MESSAGE =
-    '챌린지 모드는 화음 문제가 포함되어 있어 통기타 또는 피아노 음역대에서만 출제됩니다.';
+  const CELLO_MIN_MIDI = 36; // C2
+  const CELLO_MAX_MIDI = 72; // C5
 
   // 12반음 메타데이터 (화면 표기 + 보이스오버 낭독용 텍스트 분리)
   const PITCH_CLASSES = [
@@ -321,8 +346,14 @@
   }
 
   function getChallengeCourseById(courseId) {
+    let normalizedId = courseId;
+    if (normalizedId === 'challenge_5') {
+      normalizedId = 'challenge_5_normal';
+    } else if (normalizedId === 'challenge_10') {
+      normalizedId = 'challenge_10_normal';
+    }
     for (let i = 0; i < CHALLENGE_COURSES.length; i += 1) {
-      if (CHALLENGE_COURSES[i].id === courseId) {
+      if (CHALLENGE_COURSES[i].id === normalizedId) {
         return CHALLENGE_COURSES[i];
       }
     }
@@ -480,8 +511,9 @@
     if (typeof id !== 'string') {
       return null;
     }
+    const normalizedId = id === 'violin' ? 'cello' : id;
     for (let i = 0; i < RANGE_PRESETS.length; i += 1) {
-      if (RANGE_PRESETS[i].id === id) {
+      if (RANGE_PRESETS[i].id === normalizedId) {
         return RANGE_PRESETS[i];
       }
     }
@@ -526,8 +558,7 @@
     const includeAccidentals = Boolean(src.includeAccidentals);
     const isChallenge =
       src.modeCategory === 'challenge' ||
-      src.mode === 'challenge_5' ||
-      src.mode === 'challenge_10';
+      (typeof src.mode === 'string' && src.mode.indexOf('challenge_') === 0);
 
     if (isChallenge) {
       const course = getChallengeCourseById(src.challengeCourse || src.mode);
@@ -539,6 +570,7 @@
         modeCategory: 'challenge',
         mode: course.id,
         challengeCourse: course.id,
+        challengeDifficulty: course.difficulty,
         totalQuestions: course.totalQuestions,
       };
     }
@@ -641,12 +673,14 @@
     return pool;
   }
 
-  // 2화음(음정) 후보 목록 생성: 음역대 설정과 무관하게 항상 통기타 음역대(E2~E5)에서 출제
-  // 옥타브에 무관하게 같은 음(동일 피치 클래스)은 출제하지 않음
+  // 2화음(음정) 후보 목록 생성:
+  // - 첼로: 첼로 고유 음역(C2~C5), 통기타·피아노: 명료한 중저음~중고음(E2~E5) 기준
+  // - 옥타브에 무관하게 같은 음(동일 피치 클래스)은 출제하지 않음
   function buildIntervalPool(rawSettings, maxSemitones) {
     const settings = normalizeSettings(rawSettings);
-    const minMidi = GUITAR_MIN_MIDI;
-    const maxMidi = GUITAR_MAX_MIDI;
+    const isCello = settings.rangePresetId === 'cello';
+    const minMidi = isCello ? CELLO_MIN_MIDI : GUITAR_MIN_MIDI;
+    const maxMidi = isCello ? CELLO_MAX_MIDI : GUITAR_MAX_MIDI;
     const cap = typeof maxSemitones === 'number' && maxSemitones > 0 ? maxSemitones : 11;
     const pool = [];
 
@@ -723,6 +757,7 @@
     }
     const list = Array.isArray(qualities) && qualities.length > 0 ? qualities : TRIAD_QUALITIES;
     const isPianoRange = settings.rangePresetId === 'piano';
+    const isCelloRange = settings.rangePresetId === 'cello';
     const maxBassMidi = Math.min(maxMidi, CHORD_BASS_MAX_MIDI);
 
     const pool = [];
@@ -740,7 +775,10 @@
             return rootMidi + iv;
           });
 
-          if (isPianoRange && targetNotes.length >= 2) {
+          if (
+            (isPianoRange || (isCelloRange && rootMidi < CELLO_CLOSE_MIN_BASS_MIDI)) &&
+            targetNotes.length >= 2
+          ) {
             if (targetNotes[1] - targetNotes[0] < PIANO_BASS_MIN_GAP_SEMITONES) {
               continue;
             }
@@ -835,34 +873,6 @@
       };
     }
 
-    if (settings.modeCategory === 'chord' && settings.rangePresetId === 'violin') {
-      return {
-        valid: false,
-        reason: 'unsupported_range_for_chord',
-        message: VIOLIN_CHORD_ERROR_MESSAGE,
-        settings: settings,
-        suggestedSettings: Object.assign({}, settings, {
-          rangePresetId: 'guitar',
-          minNote: 'E2',
-          maxNote: 'E5',
-        }),
-      };
-    }
-
-    if (settings.modeCategory === 'challenge' && settings.rangePresetId === 'violin') {
-      return {
-        valid: false,
-        reason: 'unsupported_range_for_challenge',
-        message: VIOLIN_CHALLENGE_ERROR_MESSAGE,
-        settings: settings,
-        suggestedSettings: Object.assign({}, settings, {
-          rangePresetId: 'guitar',
-          minNote: 'E2',
-          maxNote: 'E5',
-        }),
-      };
-    }
-
     const singlePool = buildSingleNotePool(settings);
     const intervalMcPool = buildIntervalPool(settings, 11);
     const intervalSubPool = buildIntervalPool(settings, 11);
@@ -875,7 +885,7 @@
         return {
           valid: false,
           reason: 'insufficient_challenge_pool',
-          message: '선택한 음역 구간에서는 챌린지 모드의 모든 단계를 구성할 수 없습니다. 통기타 또는 피아노 음역대를 선택해 주세요.',
+          message: '선택한 음역 구간에서는 챌린지 모드의 모든 단계를 구성할 수 없습니다. 다른 악기를 선택해 주세요.',
           settings: settings,
           suggestedSettings: Object.assign({}, settings, suggested),
         };
@@ -1343,20 +1353,6 @@
     const modeDef = getModeDefinition(mode);
     const total = settings.totalQuestions;
 
-    if (settings.modeCategory === 'chord' && settings.rangePresetId === 'violin') {
-      return {
-        valid: false,
-        reason: 'unsupported_range_for_chord',
-        message: VIOLIN_CHORD_ERROR_MESSAGE,
-        settings: settings,
-        suggestedSettings: Object.assign({}, settings, {
-          rangePresetId: 'guitar',
-          minNote: 'E2',
-          maxNote: 'E5',
-        }),
-      };
-    }
-
     const singlePool = buildSingleNotePool(settings);
     const intervalMcPool = buildIntervalPool(settings, 11);
     const intervalSubPool = buildIntervalPool(settings, 11);
@@ -1773,13 +1769,18 @@
   function describeSettings(rawSettings) {
     const settings = normalizeSettings(rawSettings);
     const isIntervalMode = settings.mode === 'interval_mc' || settings.mode === 'interval_sub';
-    const preset = isIntervalMode
-      ? getRangePresetById('guitar')
-      : getRangePresetById(settings.rangePresetId) ||
-        findRangePresetByNotes(settings.minNote, settings.maxNote);
+    const preset =
+      getRangePresetById(settings.rangePresetId) ||
+      findRangePresetByNotes(settings.minNote, settings.maxNote);
+    const rangeSpanText =
+      isIntervalMode && preset && preset.id === 'piano'
+        ? 'E2 ~ E5'
+        : preset
+          ? preset.minNote + ' ~ ' + preset.maxNote
+          : settings.minNote + ' ~ ' + settings.maxNote;
     const rangeText = preset
-      ? preset.label + ' (' + preset.minNote + ' ~ ' + preset.maxNote + ')'
-      : '음역 ' + settings.minNote + ' ~ ' + settings.maxNote;
+      ? preset.label + ' (' + rangeSpanText + ')'
+      : '음역 ' + rangeSpanText;
     const keyText = settings.includeAccidentals ? '검은 건반 포함' : '흰 건반만';
     if (settings.modeCategory === 'challenge') {
       const course = getChallengeCourseById(settings.challengeCourse || settings.mode);
@@ -1824,8 +1825,6 @@
     C_MAJOR_SCALE_INTERVALS: C_MAJOR_SCALE_INTERVALS,
     CHORD_BASS_MAX_MIDI: CHORD_BASS_MAX_MIDI,
     PIANO_BASS_MIN_GAP_SEMITONES: PIANO_BASS_MIN_GAP_SEMITONES,
-    VIOLIN_CHORD_ERROR_MESSAGE: VIOLIN_CHORD_ERROR_MESSAGE,
-    VIOLIN_CHALLENGE_ERROR_MESSAGE: VIOLIN_CHALLENGE_ERROR_MESSAGE,
     getModeDefinition: getModeDefinition,
     getChallengeCourseById: getChallengeCourseById,
     getChallengeStage: getChallengeStage,

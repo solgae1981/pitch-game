@@ -753,6 +753,11 @@ input:focus-visible,
   background-color: rgba(245, 158, 11, 0.14);
 }
 
+.challenge-clear-card.is-challenge-fail {
+  border: 1.5px solid var(--wrong);
+  background-color: var(--wrong-bg);
+}
+
 .challenge-clear-message {
   margin: 0;
   font-size: 1.08rem;
