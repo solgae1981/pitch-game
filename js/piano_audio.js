@@ -695,6 +695,108 @@
     return true;
   }
 
+  // 챌린지 단계(코스) 클리어 효과음 (가볍고 경쾌한 상승 아르페지오 차임)
+  function playStageClearSfx(options) {
+    const opts = options || {};
+    if (opts.stopNotes !== false) {
+      stop();
+    }
+    stopSfx();
+
+    const ctx = ensureAudioContext();
+    if (!ctx) {
+      return false;
+    }
+
+    const now = ctx.currentTime + 0.02;
+    const tones = [
+      { freq: 523.25, start: 0.0, dur: 0.16, peak: 0.15, type: 'sine' },      // C5
+      { freq: 659.25, start: 0.09, dur: 0.17, peak: 0.16, type: 'sine' },     // E5
+      { freq: 783.99, start: 0.18, dur: 0.20, peak: 0.17, type: 'sine' },     // G5
+      { freq: 1046.5, start: 0.27, dur: 0.42, peak: 0.19, type: 'sine' },     // C6
+      { freq: 1567.98, start: 0.27, dur: 0.30, peak: 0.055, type: 'triangle' }, // G6 배음
+    ];
+
+    tones.forEach(function (t) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = t.type;
+      osc.frequency.setValueAtTime(t.freq, now + t.start);
+
+      gain.gain.setValueAtTime(0.0001, now + t.start);
+      gain.gain.linearRampToValueAtTime(t.peak, now + t.start + 0.014);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + t.start + t.dur);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + t.start);
+      osc.stop(now + t.start + t.dur + 0.03);
+      activeSfxSources.push({ source: osc, gainNode: gain });
+    });
+
+    return true;
+  }
+
+  // 챌린지 최종(12단계) 클리어 팡파레 효과음 (화려한 브라스·차임 팡파레)
+  function playFanfareSfx(options) {
+    const opts = options || {};
+    if (opts.stopNotes !== false) {
+      stop();
+    }
+    stopSfx();
+
+    const ctx = ensureAudioContext();
+    if (!ctx) {
+      return false;
+    }
+
+    const now = ctx.currentTime + 0.02;
+    const brassFilter = ctx.createBiquadFilter();
+    brassFilter.type = 'lowpass';
+    brassFilter.frequency.setValueAtTime(2400, now);
+    brassFilter.connect(ctx.destination);
+
+    // 팡파레 리듬: C5 - E5 - G5 - C6(짧게) - G5 - C6(풍성한 화음 롱톤)
+    const motif = [
+      { freq: 523.25, start: 0.0, dur: 0.13, peak: 0.13, type: 'triangle', filtered: true },
+      { freq: 659.25, start: 0.13, dur: 0.13, peak: 0.14, type: 'triangle', filtered: true },
+      { freq: 783.99, start: 0.26, dur: 0.14, peak: 0.15, type: 'triangle', filtered: true },
+      { freq: 1046.5, start: 0.40, dur: 0.22, peak: 0.17, type: 'triangle', filtered: true },
+      { freq: 783.99, start: 0.64, dur: 0.14, peak: 0.15, type: 'triangle', filtered: true },
+      // 최종 C 메이저 팡파레 화음 (C4 + G4 + C5 + E5 + G5 + C6)
+      { freq: 261.63, start: 0.80, dur: 1.05, peak: 0.09, type: 'sawtooth', filtered: true },
+      { freq: 392.0, start: 0.80, dur: 1.05, peak: 0.08, type: 'triangle', filtered: true },
+      { freq: 523.25, start: 0.80, dur: 1.05, peak: 0.10, type: 'triangle', filtered: true },
+      { freq: 659.25, start: 0.80, dur: 1.05, peak: 0.10, type: 'triangle', filtered: true },
+      { freq: 783.99, start: 0.80, dur: 1.05, peak: 0.10, type: 'sine', filtered: false },
+      { freq: 1046.5, start: 0.80, dur: 1.10, peak: 0.15, type: 'sine', filtered: false },
+      { freq: 1318.51, start: 0.86, dur: 0.90, peak: 0.05, type: 'sine', filtered: false },
+      { freq: 1567.98, start: 0.92, dur: 0.82, peak: 0.045, type: 'sine', filtered: false },
+    ];
+
+    motif.forEach(function (t) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = t.type;
+      osc.frequency.setValueAtTime(t.freq, now + t.start);
+
+      gain.gain.setValueAtTime(0.0001, now + t.start);
+      gain.gain.linearRampToValueAtTime(t.peak, now + t.start + 0.02);
+      if (t.dur > 0.5) {
+        gain.gain.setValueAtTime(t.peak * 0.88, now + t.start + t.dur * 0.62);
+      }
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + t.start + t.dur);
+
+      osc.connect(gain);
+      gain.connect(t.filtered ? brassFilter : ctx.destination);
+      osc.start(now + t.start);
+      osc.stop(now + t.start + t.dur + 0.04);
+      activeSfxSources.push({ source: osc, gainNode: gain });
+    });
+
+    return true;
+  }
+
   // 브라우저 환경에서 페이지 로드 시 중앙 음역(C2~C6) 원시 바이트 미리 확보
   if (canFetchLocalSamples()) {
     PIANO_SAMPLE_ENTRIES.forEach(function (entry) {
@@ -722,6 +824,8 @@
     playArpeggio: playArpeggio,
     playCorrectSfx: playCorrectSfx,
     playWrongSfx: playWrongSfx,
+    playStageClearSfx: playStageClearSfx,
+    playFanfareSfx: playFanfareSfx,
     setSampleBasePath: setSampleBasePath,
     registerInstrument: registerInstrument,
     setInstrument: setInstrument,

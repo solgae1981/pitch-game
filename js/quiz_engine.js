@@ -64,6 +64,23 @@
     return item.id;
   });
 
+  const CHALLENGE_COURSES = Object.freeze([
+    Object.freeze({ id: 'challenge_5', label: '5문제 코스', totalQuestions: 5 }),
+    Object.freeze({ id: 'challenge_10', label: '10문제 코스', totalQuestions: 10 }),
+  ]);
+
+  const CHALLENGE_STAGES = Object.freeze(
+    MODE_DEFINITIONS.map(function (item, idx) {
+      return Object.freeze({
+        stageNumber: idx + 1,
+        totalStages: MODE_DEFINITIONS.length,
+        mode: item.id,
+        category: item.category,
+        label: item.label,
+      });
+    })
+  );
+
   const DEFAULT_SETTINGS = Object.freeze({
     rangePresetId: 'guitar',
     minNote: 'E2',
@@ -87,6 +104,8 @@
   const GUITAR_MIN_MIDI = 40; // E2
   const GUITAR_MAX_MIDI = 76; // E5
   const VIOLIN_CHORD_ERROR_MESSAGE = '화음 문제는 통기타 또는 피아노 음역대에서만 출제됩니다.';
+  const VIOLIN_CHALLENGE_ERROR_MESSAGE =
+    '챌린지 모드는 화음 문제가 포함되어 있어 통기타 또는 피아노 음역대에서만 출제됩니다.';
 
   // 12반음 메타데이터 (화면 표기 + 보이스오버 낭독용 텍스트 분리)
   const PITCH_CLASSES = [
@@ -301,7 +320,31 @@
     return MODE_DEFINITIONS[0];
   }
 
+  function getChallengeCourseById(courseId) {
+    for (let i = 0; i < CHALLENGE_COURSES.length; i += 1) {
+      if (CHALLENGE_COURSES[i].id === courseId) {
+        return CHALLENGE_COURSES[i];
+      }
+    }
+    return CHALLENGE_COURSES[0];
+  }
+
+  function getChallengeStage(stageIndex) {
+    if (
+      typeof stageIndex !== 'number' ||
+      !Number.isFinite(stageIndex) ||
+      stageIndex < 0 ||
+      stageIndex >= CHALLENGE_STAGES.length
+    ) {
+      return null;
+    }
+    return CHALLENGE_STAGES[stageIndex];
+  }
+
   function getModesByCategory(category) {
+    if (category === 'challenge') {
+      return CHALLENGE_COURSES.slice();
+    }
     const target = category === 'chord' ? 'chord' : 'single';
     return MODE_DEFINITIONS.filter(function (item) {
       return item.category === target;
@@ -481,6 +524,25 @@
           : DEFAULT_SETTINGS.maxNote;
     const matchedPreset = presetById || findRangePresetByNotes(minNote, maxNote);
     const includeAccidentals = Boolean(src.includeAccidentals);
+    const isChallenge =
+      src.modeCategory === 'challenge' ||
+      src.mode === 'challenge_5' ||
+      src.mode === 'challenge_10';
+
+    if (isChallenge) {
+      const course = getChallengeCourseById(src.challengeCourse || src.mode);
+      return {
+        rangePresetId: matchedPreset ? matchedPreset.id : null,
+        minNote: minNote,
+        maxNote: maxNote,
+        includeAccidentals: includeAccidentals,
+        modeCategory: 'challenge',
+        mode: course.id,
+        challengeCourse: course.id,
+        totalQuestions: course.totalQuestions,
+      };
+    }
+
     const mode = normalizeModeId(src.mode);
     const modeDef = getModeDefinition(mode);
     const totalQuestions =
@@ -787,11 +849,52 @@
       };
     }
 
+    if (settings.modeCategory === 'challenge' && settings.rangePresetId === 'violin') {
+      return {
+        valid: false,
+        reason: 'unsupported_range_for_challenge',
+        message: VIOLIN_CHALLENGE_ERROR_MESSAGE,
+        settings: settings,
+        suggestedSettings: Object.assign({}, settings, {
+          rangePresetId: 'guitar',
+          minNote: 'E2',
+          maxNote: 'E5',
+        }),
+      };
+    }
+
     const singlePool = buildSingleNotePool(settings);
     const intervalMcPool = buildIntervalPool(settings, 11);
     const intervalSubPool = buildIntervalPool(settings, 11);
     const triadPool = buildChordPool(settings, TRIAD_QUALITIES);
     const seventhPool = buildChordPool(settings, SEVENTH_QUALITIES);
+
+    if (settings.modeCategory === 'challenge') {
+      if (singlePool.length < 3 || intervalMcPool.length < 1 || triadPool.length < 1 || seventhPool.length < 1) {
+        const suggested = suggestValidRange(minMidi, maxMidi, 12);
+        return {
+          valid: false,
+          reason: 'insufficient_challenge_pool',
+          message: '선택한 음역 구간에서는 챌린지 모드의 모든 단계를 구성할 수 없습니다. 통기타 또는 피아노 음역대를 선택해 주세요.',
+          settings: settings,
+          suggestedSettings: Object.assign({}, settings, suggested),
+        };
+      }
+      return {
+        valid: true,
+        reason: null,
+        message: '',
+        settings: settings,
+        stats: {
+          minMidi: minMidi,
+          maxMidi: maxMidi,
+          singlePoolCount: singlePool.length,
+          intervalPoolCount: intervalMcPool.length,
+          chordPoolCount: triadPool.length,
+          seventhPoolCount: seventhPool.length,
+        },
+      };
+    }
 
     if (settings.mode === 'single' && singlePool.length < 2) {
       const suggested = suggestValidRange(minMidi, maxMidi, 12);
@@ -1678,6 +1781,10 @@
       ? preset.label + ' (' + preset.minNote + ' ~ ' + preset.maxNote + ')'
       : '음역 ' + settings.minNote + ' ~ ' + settings.maxNote;
     const keyText = settings.includeAccidentals ? '검은 건반 포함' : '흰 건반만';
+    if (settings.modeCategory === 'challenge') {
+      const course = getChallengeCourseById(settings.challengeCourse || settings.mode);
+      return rangeText + ' · ' + keyText + ' · 챌린지 모드 · ' + course.label;
+    }
     const categoryText = settings.modeCategory === 'chord' ? '화음 문제' : '단음 문제';
     const modeDef = getModeDefinition(settings.mode);
     return (
@@ -1699,6 +1806,8 @@
     RANGE_PRESETS: RANGE_PRESETS,
     MODE_DEFINITIONS: MODE_DEFINITIONS,
     VALID_MODES: VALID_MODES,
+    CHALLENGE_COURSES: CHALLENGE_COURSES,
+    CHALLENGE_STAGES: CHALLENGE_STAGES,
     MIN_SUPPORTED_MIDI: MIN_SUPPORTED_MIDI,
     MAX_SUPPORTED_MIDI: MAX_SUPPORTED_MIDI,
     SELECTABLE_MIN_MIDI: SELECTABLE_MIN_MIDI,
@@ -1716,7 +1825,10 @@
     CHORD_BASS_MAX_MIDI: CHORD_BASS_MAX_MIDI,
     PIANO_BASS_MIN_GAP_SEMITONES: PIANO_BASS_MIN_GAP_SEMITONES,
     VIOLIN_CHORD_ERROR_MESSAGE: VIOLIN_CHORD_ERROR_MESSAGE,
+    VIOLIN_CHALLENGE_ERROR_MESSAGE: VIOLIN_CHALLENGE_ERROR_MESSAGE,
     getModeDefinition: getModeDefinition,
+    getChallengeCourseById: getChallengeCourseById,
+    getChallengeStage: getChallengeStage,
     getModesByCategory: getModesByCategory,
     noteNameToMidi: noteNameToMidi,
     midiToNoteName: midiToNoteName,

@@ -292,29 +292,30 @@ input:focus-visible,
   color: var(--accent-strong);
 }
 
-/* 문제 유형 라디오버튼 그룹 (단음 문제 / 화음 문제) */
+/* 문제 유형 라디오버튼 그룹 (단음 문제 / 화음 문제 / 챌린지 모드) */
 .category-radio-group {
   margin: 0;
   padding: 0;
   border: 0;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
 }
 
 .category-radio-option {
   min-height: 52px;
-  padding: 12px 14px;
+  padding: 12px 10px;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 8px;
   border-radius: var(--radius-lg);
   border: 1.5px solid var(--border-strong);
   background-color: var(--surface-alt);
   color: var(--text);
-  font-size: 0.98rem;
+  font-size: 0.94rem;
   font-weight: 700;
+  white-space: nowrap;
   cursor: pointer;
   transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
@@ -728,7 +729,8 @@ input:focus-visible,
 }
 
 /* 결과 요약 화면 */
-.result-card {
+.result-card,
+.challenge-clear-card {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -738,6 +740,34 @@ input:focus-visible,
   border-radius: var(--radius-lg);
   background-color: var(--surface-alt);
   border: 1px solid var(--border);
+}
+
+.challenge-clear-card {
+  border: 1.5px solid var(--correct);
+  background-color: rgba(16, 185, 129, 0.1);
+  gap: 12px;
+}
+
+.challenge-clear-card.is-final-clear {
+  border: 2px solid var(--accent);
+  background-color: rgba(245, 158, 11, 0.14);
+}
+
+.challenge-clear-message {
+  margin: 0;
+  font-size: 1.08rem;
+  font-weight: 800;
+  color: var(--text);
+  line-height: 1.55;
+  word-break: keep-all;
+}
+
+.challenge-clear-next {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--accent-strong);
+  word-break: keep-all;
 }
 
 .result-heading {
@@ -1109,6 +1139,21 @@ input:focus-visible,
   .picker-option {
     padding: 10px 12px;
     font-size: 0.92rem;
+  }
+
+  .category-radio-group {
+    gap: 6px;
+  }
+
+  .category-radio-option {
+    padding: 10px 4px;
+    gap: 5px;
+    font-size: 0.84rem;
+  }
+
+  .category-radio-option input[type="radio"] {
+    width: 17px;
+    height: 17px;
   }
 
   .note-grid,
