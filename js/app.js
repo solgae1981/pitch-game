@@ -1546,13 +1546,13 @@
       }
       if (challengeClearNext) {
         challengeClearNext.textContent = nextStage
-          ? '다음 단계: ' +
+          ? '다음은 ' +
             nextStage.stageNumber +
             '단계 ' +
             nextStage.label +
             ' (' +
             challengeState.totalQuestions +
-            '문제)'
+            '문제)입니다.'
           : '';
         challengeClearNext.hidden = !nextStage;
       }
@@ -1808,7 +1808,7 @@
     renderCurrentQuestion(true, {
       moveFocus: true,
       autoPlayDelayMs: 2250,
-      statusMessage: stage.stageNumber + '단계 ' + stage.label + ' 게임을 시작합니다.',
+      statusMessage: stage.stageNumber + '단계를 시작합니다.',
       lockAnswersUntilAudio: true,
     });
     scheduleProgressivePreload(currentSession);

@@ -746,9 +746,9 @@
 
     const now = ctx.currentTime + 0.015;
     const tones = [
-      { freq: 587.33, start: 0.0, dur: 0.14, peak: 0.18, type: 'sine' },   // D5
-      { freq: 880.0, start: 0.095, dur: 0.24, peak: 0.20, type: 'sine' },  // A5
-      { freq: 1174.66, start: 0.095, dur: 0.16, peak: 0.06, type: 'triangle' }, // D6 배음
+      { freq: 587.33, start: 0.0, dur: 0.14, peak: 0.225, type: 'sine' },   // D5
+      { freq: 880.0, start: 0.095, dur: 0.24, peak: 0.25, type: 'sine' },  // A5
+      { freq: 1174.66, start: 0.095, dur: 0.16, peak: 0.075, type: 'triangle' }, // D6 배음
     ];
 
     tones.forEach(function (t) {
@@ -786,8 +786,8 @@
 
     const now = ctx.currentTime + 0.015;
     const tones = [
-      { freq: 329.63, endFreq: 311.13, start: 0.0, dur: 0.14, peak: 0.18 },  // E4 -> D#4
-      { freq: 246.94, endFreq: 220.0, start: 0.13, dur: 0.24, peak: 0.20 },  // B3 -> A3
+      { freq: 329.63, endFreq: 311.13, start: 0.0, dur: 0.14, peak: 0.245 },  // E4 -> D#4
+      { freq: 246.94, endFreq: 220.0, start: 0.13, dur: 0.24, peak: 0.27 },  // B3 -> A3
     ];
 
     tones.forEach(function (t) {
@@ -832,11 +832,11 @@
 
     const now = ctx.currentTime + 0.02;
     const tones = [
-      { freq: 523.25, start: 0.0, dur: 0.16, peak: 0.15, type: 'sine' },      // C5
-      { freq: 659.25, start: 0.09, dur: 0.17, peak: 0.16, type: 'sine' },     // E5
-      { freq: 783.99, start: 0.18, dur: 0.20, peak: 0.17, type: 'sine' },     // G5
-      { freq: 1046.5, start: 0.27, dur: 0.42, peak: 0.19, type: 'sine' },     // C6
-      { freq: 1567.98, start: 0.27, dur: 0.30, peak: 0.055, type: 'triangle' }, // G6 배음
+      { freq: 523.25, start: 0.0, dur: 0.16, peak: 0.195, type: 'sine' },      // C5
+      { freq: 659.25, start: 0.09, dur: 0.17, peak: 0.21, type: 'sine' },     // E5
+      { freq: 783.99, start: 0.18, dur: 0.20, peak: 0.22, type: 'sine' },     // G5
+      { freq: 1046.5, start: 0.27, dur: 0.42, peak: 0.245, type: 'sine' },     // C6
+      { freq: 1567.98, start: 0.27, dur: 0.30, peak: 0.072, type: 'triangle' }, // G6 배음
     ];
 
     tones.forEach(function (t) {
